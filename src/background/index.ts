@@ -380,15 +380,14 @@ async function handleInstalled(details: chrome.runtime.InstalledDetails): Promis
 
 // Message listener for cross-component communication
 function setupMessageListeners(): void {
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    handleMessage(message, sender).then(sendResponse).catch(console.error);
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    handleMessage(message).then(sendResponse).catch(console.error);
     return true; // Keep channel open for async response
   });
 }
 
 async function handleMessage(
-  message: { type: string; payload?: unknown },
-  _sender: chrome.runtime.MessageSender
+  message: { type: string; payload?: unknown }
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
   try {
     switch (message.type) {

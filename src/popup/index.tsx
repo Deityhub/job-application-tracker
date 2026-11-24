@@ -173,7 +173,7 @@ const AddJobForm: React.FC<{ onClose: () => void; onSave: () => void }> = ({ onC
       await jobStorage.save(app);
       onSave();
       onClose();
-    } catch (error) {
+    } catch {
       setErrors(['Failed to save application']);
     } finally {
       setSubmitting(false);
@@ -201,7 +201,7 @@ const AddJobForm: React.FC<{ onClose: () => void; onSave: () => void }> = ({ onC
         }));
       }
     });
-  }, []);
+  }, [formData.company, formData.position]);
 
   return (
     <form className="add-job-form" onSubmit={handleSubmit} noValidate>

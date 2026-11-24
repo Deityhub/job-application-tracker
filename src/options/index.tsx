@@ -315,7 +315,7 @@ const JobModal: React.FC<{
       };
       await onSave(app);
       onClose();
-    } catch (error) {
+    } catch {
       setErrors(['Failed to save application']);
     } finally {
       setSubmitting(false);
