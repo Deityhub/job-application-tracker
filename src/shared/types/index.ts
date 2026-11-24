@@ -25,6 +25,28 @@ export type JobSource =
   | 'other'
   | 'manual';
 
+export type DocumentType = 'resume' | 'cover-letter' | 'portfolio' | 'other';
+
+export interface JobDocument {
+  id: string;
+  type: DocumentType;
+  label: string;
+  url?: string;
+  fileName?: string;
+  content?: string;
+  addedAt: string; // ISO date string
+}
+
+export interface InterviewEvent {
+  id: string;
+  title: string;
+  date: string; // ISO date or datetime string (YYYY-MM-DDTHH:mm)
+  durationMinutes?: number;
+  locationOrLink?: string;
+  interviewer?: string;
+  notes?: string;
+}
+
 export interface JobApplication {
   id: string;
   company: string;
@@ -40,6 +62,9 @@ export interface JobApplication {
   contactPerson?: string;
   contactEmail?: string;
   followUpDate?: string; // ISO date string for reminders
+  interviewDate?: string; // ISO date/datetime string for primary/next interview
+  interviews?: InterviewEvent[];
+  documents?: JobDocument[];
   tags?: string[];
   metadata?: Record<string, unknown>; // For auto-detected data
 }
@@ -57,6 +82,9 @@ export interface JobApplicationInput {
   contactPerson?: string;
   contactEmail?: string;
   followUpDate?: string;
+  interviewDate?: string;
+  interviews?: InterviewEvent[];
+  documents?: JobDocument[];
   tags?: string[];
 }
 
@@ -136,6 +164,13 @@ export const SOURCE_CONFIG: Record<JobSource, { label: string; icon: string }> =
   referral: { label: 'Referral', icon: '🤝' },
   other: { label: 'Other', icon: '🔗' },
   manual: { label: 'Manual Entry', icon: '✏️' },
+};
+
+export const DOCUMENT_TYPE_CONFIG: Record<DocumentType, { label: string; icon: string }> = {
+  resume: { label: 'Resume', icon: '📄' },
+  'cover-letter': { label: 'Cover Letter', icon: '✉️' },
+  portfolio: { label: 'Portfolio', icon: '🗂️' },
+  other: { label: 'Document', icon: '📎' },
 };
 
 export const STATUS_ORDER: JobStatus[] = [

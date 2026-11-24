@@ -9,36 +9,53 @@ import type {
   JobApplicationInput,
   JobStatus,
   JobSource,
+  JobDocument,
+  DocumentType,
+  InterviewEvent,
   Reminder,
   JobFilter,
   Settings,
   ExportData,
 } from '@shared/types';
 
-// Re-export types for consumers
 export type {
   JobApplication,
   JobApplicationInput,
   JobStatus,
   JobSource,
+  JobDocument,
+  DocumentType,
+  InterviewEvent,
   Reminder,
   JobFilter,
   Settings,
   ExportData,
 };
 
-// Generate unique ID
 export function generateId(): string {
   return uuidv4();
 }
 
-// Date formatting
 export function formatDate(dateString?: string, pattern = 'MMM d, yyyy'): string {
   if (!dateString) return '—';
   try {
     const date = parseISO(dateString);
     if (!isValid(date)) return 'Invalid date';
     return format(date, pattern);
+  } catch {
+    return 'Invalid date';
+  }
+}
+
+export function formatDateTime(dateString?: string): string {
+  if (!dateString) return '—';
+  try {
+    const date = parseISO(dateString);
+    if (!isValid(date)) return 'Invalid date';
+    if (dateString.includes('T') && dateString.split('T')[1]?.length >= 5) {
+      return format(date, 'MMM d, yyyy · h:mm a');
+    }
+    return format(date, 'MMM d, yyyy');
   } catch {
     return 'Invalid date';
   }
@@ -66,9 +83,10 @@ export function getDaysUntil(dateString?: string): number | null {
   try {
     const date = parseISO(dateString);
     if (!isValid(date)) return null;
+    const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const now = new Date();
     now.setHours(0, 0, 0, 0);
-    return differenceInDays(date, now);
+    return differenceInDays(target, now);
   } catch {
     return null;
   }
@@ -84,9 +102,73 @@ export function isDueSoon(dateString?: string, days = 3): boolean {
   return daysUntil !== null && daysUntil >= 0 && daysUntil <= days;
 }
 
-// Create new job application from input
+export function createJobDocument(input: {
+  type: DocumentType;
+  label: string;
+  url?: string;
+  fileName?: string;
+  content?: string;
+}): JobDocument {
+  return {
+    id: generateId(),
+    type: input.type,
+    label: input.label.trim(),
+    url: input.url?.trim() || undefined,
+    fileName: input.fileName?.trim() || undefined,
+    content: input.content || undefined,
+    addedAt: new Date().toISOString(),
+  };
+}
+
+export function createInterviewEvent(input: {
+  title: string;
+  date: string;
+  durationMinutes?: number;
+  locationOrLink?: string;
+  interviewer?: string;
+  notes?: string;
+}): InterviewEvent {
+  return {
+    id: generateId(),
+    title: input.title.trim() || 'Interview',
+    date: input.date,
+    durationMinutes: input.durationMinutes || 45,
+    locationOrLink: input.locationOrLink?.trim() || undefined,
+    interviewer: input.interviewer?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+  };
+}
+
+export function getJobInterviews(job: JobApplication): InterviewEvent[] {
+  const list: InterviewEvent[] = [...(job.interviews ?? [])];
+  if (job.interviewDate && list.length === 0) {
+    list.push({
+      id: `legacy-${job.id}`,
+      title: 'Scheduled Interview',
+      date: job.interviewDate,
+    });
+  }
+  return list.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+}
+
+export function getNextInterview(job: JobApplication): InterviewEvent | null {
+  const all = getJobInterviews(job);
+  if (all.length === 0) return null;
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const upcoming = all.find(ev => new Date(ev.date).getTime() >= startOfToday.getTime());
+  return upcoming ?? all[all.length - 1];
+}
+
 export function createJobApplication(input: JobApplicationInput): JobApplication {
   const now = new Date().toISOString();
+  const interviews = input.interviews ?? [];
+  const nextInterviewDate =
+    input.interviewDate ||
+    (interviews.length > 0
+      ? [...interviews].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0].date
+      : undefined);
+
   return {
     id: generateId(),
     company: input.company.trim(),
@@ -102,12 +184,14 @@ export function createJobApplication(input: JobApplicationInput): JobApplication
     contactPerson: input.contactPerson?.trim() || undefined,
     contactEmail: input.contactEmail?.trim() || undefined,
     followUpDate: input.followUpDate || (input.status && input.status !== 'wishlist' ? addDays(now, 7).toISOString() : undefined),
+    interviewDate: nextInterviewDate,
+    interviews,
+    documents: input.documents ?? [],
     tags: input.tags?.map(t => t.trim().toLowerCase()).filter(Boolean) || [],
     metadata: {},
   };
 }
 
-// Validate job application
 export function validateJobApplication(input: Partial<JobApplicationInput>): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
 
@@ -129,11 +213,13 @@ export function validateJobApplication(input: Partial<JobApplicationInput>): { v
   if (input.followUpDate && !isValid(parseISO(input.followUpDate))) {
     errors.push('Invalid follow-up date');
   }
+  if (input.interviewDate && !isValid(parseISO(input.interviewDate))) {
+    errors.push('Invalid interview date');
+  }
 
   return { valid: errors.length === 0, errors };
 }
 
-// URL validation
 export function isValidUrl(url: string): boolean {
   try {
     new URL(url);
@@ -143,26 +229,29 @@ export function isValidUrl(url: string): boolean {
   }
 }
 
-// Email validation
 export function isValidEmail(email: string): boolean {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
 }
 
-// Detect job source from URL
 export function detectSourceFromUrl(url: string): JobSource {
-  const hostname = new URL(url).hostname.replace('www.', '');
-  if (hostname.includes('linkedin.com')) return 'linkedin';
-  if (hostname.includes('indeed.com')) return 'indeed';
-  if (hostname.includes('glassdoor.com')) return 'glassdoor';
-  if (hostname.includes('wellfound.com')) return 'wellfound';
-  if (hostname.includes('lever.co')) return 'lever';
-  if (hostname.includes('greenhouse.io')) return 'greenhouse';
-  if (hostname.includes('workday.com')) return 'workday';
-  return 'company-site';
+  try {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return 'other';
+    const hostname = parsed.hostname.replace('www.', '');
+    if (hostname.includes('linkedin.com')) return 'linkedin';
+    if (hostname.includes('indeed.com')) return 'indeed';
+    if (hostname.includes('glassdoor.com')) return 'glassdoor';
+    if (hostname.includes('wellfound.com')) return 'wellfound';
+    if (hostname.includes('lever.co')) return 'lever';
+    if (hostname.includes('greenhouse.io')) return 'greenhouse';
+    if (hostname.includes('workday.com') || hostname.includes('myworkdayjobs.com')) return 'workday';
+    return 'company-site';
+  } catch {
+    return 'other';
+  }
 }
 
-// Extract domain from URL
 export function extractDomain(url: string): string {
   try {
     return new URL(url).hostname.replace('www.', '');
@@ -171,7 +260,6 @@ export function extractDomain(url: string): string {
   }
 }
 
-// Create reminder for job
 export function createFollowUpReminder(jobId: string, followUpDate: string, defaultDays = 7): Reminder {
   const date = followUpDate || addDays(new Date().toISOString(), defaultDays).toISOString();
   return {
@@ -184,7 +272,6 @@ export function createFollowUpReminder(jobId: string, followUpDate: string, defa
   };
 }
 
-// CSV export utilities
 export function applicationsToCsv(applications: JobApplication[]): string {
   const headers = [
     'ID',
@@ -201,26 +288,37 @@ export function applicationsToCsv(applications: JobApplication[]): string {
     'Contact Person',
     'Contact Email',
     'Follow Up Date',
+    'Interview Date',
+    'Documents',
     'Tags',
   ];
 
-  const rows = applications.map(app => [
-    app.id,
-    escapeCsv(app.company),
-    escapeCsv(app.position),
-    escapeCsv(app.location || ''),
-    escapeCsv(app.url || ''),
-    app.source,
-    app.status,
-    app.appliedDate ? formatDate(app.appliedDate, 'yyyy-MM-dd') : '',
-    formatDate(app.updatedDate, 'yyyy-MM-dd'),
-    escapeCsv(app.notes || ''),
-    escapeCsv(app.salaryRange || ''),
-    escapeCsv(app.contactPerson || ''),
-    escapeCsv(app.contactEmail || ''),
-    app.followUpDate ? formatDate(app.followUpDate, 'yyyy-MM-dd') : '',
-    escapeCsv(app.tags?.join('; ') || ''),
-  ]);
+  const rows = applications.map(app => {
+    const nextInterview = getNextInterview(app);
+    const docsSummary = (app.documents ?? [])
+      .map(d => `${d.type}:${d.label}${d.url ? ` (${d.url})` : ''}`)
+      .join('; ');
+
+    return [
+      app.id,
+      escapeCsv(app.company),
+      escapeCsv(app.position),
+      escapeCsv(app.location || ''),
+      escapeCsv(app.url || ''),
+      app.source,
+      app.status,
+      app.appliedDate ? formatDate(app.appliedDate, 'yyyy-MM-dd') : '',
+      formatDate(app.updatedDate, 'yyyy-MM-dd'),
+      escapeCsv(app.notes || ''),
+      escapeCsv(app.salaryRange || ''),
+      escapeCsv(app.contactPerson || ''),
+      escapeCsv(app.contactEmail || ''),
+      app.followUpDate ? formatDate(app.followUpDate, 'yyyy-MM-dd') : '',
+      nextInterview ? nextInterview.date : '',
+      escapeCsv(docsSummary),
+      escapeCsv(app.tags?.join('; ') || ''),
+    ];
+  });
 
   return [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
 }
@@ -232,7 +330,6 @@ function escapeCsv(value: string): string {
   return value;
 }
 
-// Parse CSV to applications
 export function parseCsvToApplications(csv: string): JobApplicationInput[] {
   const lines = csv.trim().split('\n');
   if (lines.length < 2) return [];
@@ -249,6 +346,34 @@ export function parseCsvToApplications(csv: string): JobApplicationInput[] {
       row[h] = values[idx]?.replace(/^"|"$/g, '').replace(/""/g, '"') || '';
     });
 
+    const documents: JobDocument[] = [];
+    if (row.documents) {
+      row.documents.split(';').forEach(entry => {
+        const trimmed = entry.trim();
+        if (!trimmed) return;
+        const colonIdx = trimmed.indexOf(':');
+        const rawType = colonIdx > 0 ? trimmed.slice(0, colonIdx).trim() : 'other';
+        const rest = colonIdx > 0 ? trimmed.slice(colonIdx + 1).trim() : trimmed;
+        const urlMatch = rest.match(/^(.*?)\s*\((https?:\/\/[^)]+)\)$/);
+        const docType: DocumentType =
+          rawType === 'resume' || rawType === 'cover-letter' || rawType === 'portfolio'
+            ? rawType
+            : 'other';
+        documents.push(
+          createJobDocument({
+            type: docType,
+            label: urlMatch ? urlMatch[1].trim() : rest,
+            url: urlMatch ? urlMatch[2].trim() : undefined,
+          })
+        );
+      });
+    }
+
+    const interviewDate = row['interview date'] || undefined;
+    const interviews: InterviewEvent[] = interviewDate
+      ? [createInterviewEvent({ title: 'Scheduled Interview', date: interviewDate })]
+      : [];
+
     const app: JobApplicationInput = {
       company: row.company,
       position: row.position,
@@ -262,6 +387,9 @@ export function parseCsvToApplications(csv: string): JobApplicationInput[] {
       contactPerson: row['contact person'] || undefined,
       contactEmail: row['contact email'] || undefined,
       followUpDate: row['follow up date'] || undefined,
+      interviewDate,
+      interviews,
+      documents,
       tags: row.tags ? row.tags.split(';').map(t => t.trim()).filter(Boolean) : [],
     };
 
@@ -298,7 +426,6 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
-// JSON export/import
 export function applicationsToJson(applications: JobApplication[]): string {
   return JSON.stringify(applications, null, 2);
 }
@@ -306,13 +433,14 @@ export function applicationsToJson(applications: JobApplication[]): string {
 export function parseJsonToApplications(json: string): JobApplication[] {
   try {
     const data = JSON.parse(json);
-    return Array.isArray(data) ? data : [];
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.applications)) return data.applications;
+    return [];
   } catch {
     return [];
   }
 }
 
-// Debounce utility
 export function debounce<T extends (...args: unknown[]) => unknown>(
   fn: T,
   delay: number
@@ -324,7 +452,6 @@ export function debounce<T extends (...args: unknown[]) => unknown>(
   };
 }
 
-// Throttle utility
 export function throttle<T extends (...args: unknown[]) => unknown>(
   fn: T,
   limit: number
@@ -339,12 +466,10 @@ export function throttle<T extends (...args: unknown[]) => unknown>(
   };
 }
 
-// Deep clone
 export function deepClone<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 }
 
-// Group by key
 export function groupBy<T>(array: T[], key: keyof T): Record<string, T[]> {
   return array.reduce((groups, item) => {
     const groupKey = String(item[key]);
@@ -354,7 +479,6 @@ export function groupBy<T>(array: T[], key: keyof T): Record<string, T[]> {
   }, {} as Record<string, T[]>);
 }
 
-// Sort by multiple keys
 export function multiSort<T>(array: T[], sorters: Array<{ key: keyof T; order: 'asc' | 'desc' }>): T[] {
   return [...array].sort((a, b) => {
     for (const { key, order } of sorters) {

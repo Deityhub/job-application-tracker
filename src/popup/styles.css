@@ -1,499 +1,250 @@
 /* ==========================================================================
-   Job Application Tracker — Popup Styles
-   Built on design-tokens.css + components.css
-   ========================================================================== */
+Job Tracker — Toolbar Popup Styles (Direction 2: Crisp Editorial Daylight)
+Imports shared design tokens and component primitives.
+========================================================================== */
+@import "../shared/design-tokens.css";
+@import "../shared/components.css";
 
-@import url('../shared/design-tokens.css');
-@import url('../shared/components.css');
+/* ==========================================================================
 
-:root {
-  /* Popup-specific layout tokens */
-  --popup-width: 420px;
-  --popup-max-height: 600px;
-  --header-height: 56px;
-  --stats-height: 60px;
-  --search-height: 56px;
-  --footer-height: 56px;
-}
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html {
-  font-size: var(--font-size-body);
-}
-
+Popup Viewport Shell (380px Browser Action Window)
+========================================================================== */
+html,
 body {
-  font-family: var(--font-family-sans);
-  font-size: var(--font-size-body-sm);
-  line-height: var(--line-height-normal);
-  color: var(--color-text-primary);
-  background: var(--color-surface);
-  min-width: var(--popup-width);
-  max-width: var(--popup-width);
+  width: 380px;
+  min-height: 430px;
+  max-height: 600px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--bg-surface);
 }
 
-.popup-container {
+.popup-shell {
+  width: 380px;
+  min-height: 430px;
   display: flex;
   flex-direction: column;
-  height: var(--popup-max-height);
-  overflow: hidden;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
 }
 
-/* ── Header ── */
+/* ==========================================================================
+2. Top Header Bar
+========================================================================== */
 .popup-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  padding: 11px 14px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-  flex-shrink: 0;
+  gap: var(--space-2);
 }
 
-.header-left {
+.popup-brand {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
+  min-width: 0;
 }
 
-.header-left svg {
-  width: 28px;
-  height: 28px;
-  color: var(--color-primary);
-  flex-shrink: 0;
+.popup-brand-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
 }
 
-.header-left h1 {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-}
-
-.header-actions {
+.popup-header-actions {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: 6px;
 }
 
-/* ── Stats Bar ── */
-.stats-bar {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-  overflow-x: auto;
-  flex-shrink: 0;
-}
-
-.stat {
+/* ==========================================================================
+3. Main Body & Form Layout
+========================================================================== */
+.popup-body {
+  flex: 1;
+  padding: 12px 14px 14px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 56px;
-  padding: var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  gap: 12px;
 }
 
-.stat-value {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-primary);
-  line-height: var(--line-height-tight);
-}
-
-.stat-label {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-widest);
-}
-
-/* ── Search ── */
-.search-bar {
-  position: relative;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  flex-shrink: 0;
-}
-
-.search-bar svg {
-  position: absolute;
-  left: var(--space-3);
-  top: 50%;
-  transform: translateY(-50%);
-  width: 16px;
-  height: 16px;
-  color: var(--color-text-muted);
-  pointer-events: none;
-}
-
-.search-bar input {
-  width: 100%;
-  padding: var(--space-2) var(--space-3) var(--space-2) 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-input);
-  font-family: var(--font-family-sans);
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-primary);
-  background: var(--color-surface);
-}
-
-.search-bar input:focus {
-  outline: none;
-  border-color: var(--color-focus-ring);
-  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-primary-light);
-}
-
-/* ── Filter Tabs ── */
-.filter-tabs {
+.popup-form {
   display: flex;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-  overflow-x: auto;
-  flex-shrink: 0;
+  flex-direction: column;
+  gap: 9px;
 }
 
-.filter-tab {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  background: transparent;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all var(--transition-fast);
+/* ==========================================================================
+4. Duplicate URL Detection Banner (Already Tracked State)
+========================================================================== */
+.popup-duplicate-card {
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
-.filter-tab:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text-primary);
+.popup-duplicate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
-.filter-tab.active {
-  background: var(--color-primary);
-  color: var(--color-text-on-primary);
+.popup-duplicate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--accent-text);
 }
 
-/* ── Job List ── */
-.job-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-2);
+.popup-duplicate-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--accent-primary);
 }
 
-.job-card {
-  display: block;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  padding: var(--space-3);
-  margin-bottom: var(--space-2);
+.popup-duplicate-date {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.popup-duplicate-role {
+  font-size: var(--text-base);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+}
+
+.popup-duplicate-company {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.popup-duplicate-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+5. Recent Applications List
+========================================================================== */
+.popup-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup-recent-card {
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   cursor: pointer;
   transition:
     border-color var(--transition-fast),
-    box-shadow var(--transition-fast),
-    transform var(--transition-fast);
+    background-color var(--transition-fast);
 }
 
-.job-card:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-1px);
+.popup-recent-card:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
 }
 
-.job-card:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.job-card-header {
+.popup-recent-left {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.job-info {
+  align-items: center;
+  gap: 9px;
   min-width: 0;
   flex: 1;
 }
 
-.job-title {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-bottom: var(--space-0_5);
-}
-
-.job-company {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.job-badges {
-  display: flex;
-  gap: var(--space-1);
-  flex-shrink: 0;
-}
-
-.job-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-}
-
-.meta-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.meta-item svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  color: var(--color-text-muted);
-}
-
-.meta-item.followup.soon {
-  color: var(--color-warning-text);
-}
-
-.meta-item.followup.overdue {
-  color: var(--color-error-text);
-}
-
-.job-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
-}
-
-.source-badge {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-}
-
-.status-select {
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-input);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
-  background: var(--color-surface);
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right var(--space-2) center;
-  padding-right: var(--space-6);
-}
-
-.status-select:focus {
-  outline: none;
-  border-color: var(--color-focus-ring);
-}
-
-/* ── Empty State ── */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-12) var(--space-4);
-  text-align: center;
-  color: var(--color-text-muted);
-}
-
-.empty-state svg {
-  width: 64px;
-  height: 64px;
-  margin-bottom: var(--space-4);
-  opacity: 0.5;
-  color: var(--color-text-muted);
-}
-
-.empty-state h3 {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  margin-bottom: var(--space-1);
-}
-
-.empty-state p {
-  font-size: var(--font-size-body-sm);
-  margin-bottom: var(--space-6);
-}
-
-/* ── Footer ── */
-.popup-footer {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
-  flex-shrink: 0;
-}
-
-.popup-footer .btn {
+.popup-recent-info {
+  min-width: 0;
   flex: 1;
 }
 
-/* ── Add Job Form ── */
-.add-job-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  max-height: 550px;
-  overflow-y: auto;
+.popup-recent-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.form-header {
+.popup-recent-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+/* ==========================================================================
+6. Follow-Up Checklist Section
+========================================================================== */
+.popup-reminders {
+  margin-top: auto;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.popup-section-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
 }
 
-.form-header h2 {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-}
-
-.close-btn {
-  display: inline-flex;
+.popup-reminder-add {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-sm);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  gap: 6px;
+  margin-top: 4px;
 }
 
-.close-btn:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text-primary);
+.popup-reminder-add .jt-input {
+  padding: 5px 8px;
+  font-size: var(--text-xs);
 }
 
-.close-btn:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: 2px;
+/* Toast Positioning Adjusted for 380px Popup */
+.popup-shell .jt-toast-region {
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
 }
 
-.errors {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-light);
-  border: 1px solid var(--color-error-border);
-  border-radius: var(--radius-md);
-  color: var(--color-error-text);
-  font-size: var(--font-size-caption);
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-}
-
-@media (max-width: 420px) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.form-field.full-width {
-  grid-column: 1 / -1;
-}
-
-.form-field input,
-.form-field select,
-.form-field textarea {
+.popup-shell .jt-toast {
   width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-input);
-  font-family: var(--font-family-sans);
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-primary);
-  background: var(--color-surface);
-  transition: all var(--transition-fast);
-  min-height: var(--touch-target);
-}
-
-.form-field input:focus,
-.form-field select:focus,
-.form-field textarea:focus {
-  outline: none;
-  border-color: var(--color-focus-ring);
-  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-primary-light);
-}
-
-.form-field input::placeholder,
-.form-field textarea::placeholder {
-  color: var(--color-text-muted);
-}
-
-.form-field textarea {
-  resize: vertical;
-  min-height: 80px;
-}
-
-.form-actions {
-  display: flex;
-  gap: var(--space-2);
-  justify-content: flex-end;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
-  margin-top: var(--space-2);
-}
-
-/* ── Animation ── */
-.popup-container > * {
-  animation: fadeIn var(--transition-normal) ease-out;
-}
-
-/* Fix: 0.5px spacing alias */
-:root {
-  --space-0_5: 2px;
+  justify-content: center;
+  font-size: var(--text-xs);
+  padding: 8px 12px;
 }
