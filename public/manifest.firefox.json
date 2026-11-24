@@ -1,0 +1,81 @@
+{
+  "name": "Job Application Tracker",
+  "short_name": "JobTracker",
+  "description": "Track your job applications across LinkedIn, Indeed, Glassdoor, and more. Never lose track of where you've applied.",
+  "version": "1.0.0",
+  "manifest_version": 2,
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "browser_action": {
+    "default_popup": "src/popup/index.html",
+    "default_title": "Job Application Tracker",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "32": "assets/icons/icon32.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/options/index.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.linkedin.com/jobs/*",
+        "*://*.indeed.com/*",
+        "*://*.glassdoor.com/*",
+        "*://*.wellfound.com/*",
+        "*://*.lever.co/*",
+        "*://*.greenhouse.io/*",
+        "*://*.workday.com/*",
+        "*://*.jobs.lever.co/*",
+        "*://*.boards.greenhouse.io/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "contextMenus",
+    "activeTab",
+    "*://*.linkedin.com/*",
+    "*://*.indeed.com/*",
+    "*://*.glassdoor.com/*",
+    "*://*.wellfound.com/*",
+    "*://*.lever.co/*",
+    "*://*.greenhouse.io/*",
+    "*://*.workday.com/*"
+  ],
+  "commands": {
+    "open-popup": {
+      "suggested_key": {
+        "default": "Alt+J",
+        "mac": "Alt+J"
+      },
+      "description": "Open Job Tracker popup"
+    }
+  },
+  "web_accessible_resources": [
+    "assets/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "job-tracker@deityhub.com",
+      "strict_min_version": "109.0"
+    }
+  }
+}

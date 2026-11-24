@@ -1,0 +1,36 @@
+{
+  "name": "job-application-tracker",
+  "version": "1.0.0",
+  "description": "Track job applications across job sites",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch --mode development",
+    "build": "vite build --mode production",
+    "build:firefox": "vite build --mode production --config vite.config.firefox.ts",
+    "preview": "vite preview",
+    "lint": "eslint src --ext ts,tsx",
+    "typecheck": "tsc --noEmit",
+    "icons": "node generate-icons.js"
+  },
+  "dependencies": {
+    "date-fns": "^3.3.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.258",
+    "@types/react": "^18.2.55",
+    "@types/react-dom": "^18.2.19",
+    "@types/uuid": "^9.0.8",
+    "@vitejs/plugin-react": "^4.2.1",
+    "autoprefixer": "^10.4.17",
+    "postcss": "^8.4.35",
+    "sharp": "^0.35.5",
+    "tailwindcss": "^3.4.1",
+    "terser": "^5.51.4",
+    "typescript": "^5.3.3",
+    "vite": "^5.1.0",
+    "vite-plugin-static-copy": "^1.0.2"
+  }
+}
