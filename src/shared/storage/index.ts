@@ -43,8 +43,8 @@ const STORAGE_KEYS = {
 
 const CURRENT_VERSION = 1;
 
-// Default settings
-const DEFAULT_SETTINGS: Settings = {
+// Default settings (exported for consumers / settings UI)
+export const DEFAULT_SETTINGS: Settings = {
   autoDetectEnabled: true,
   reminderDefaultDays: 7,
   theme: "system",
