@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     viteStaticCopy({
       targets: [
-        { src: 'public/manifest.firefox.json', dest: '.', rename: 'manifest.json' },
+        { src: 'manifest.firefox.json', dest: '.', rename: 'manifest.json' },
         { src: 'assets/icons', dest: './assets' },
         { src: 'public/_locales', dest: '.' },
       ],

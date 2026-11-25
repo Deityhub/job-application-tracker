@@ -301,9 +301,21 @@ async function refreshReminderBadge(): Promise<void> {
 }
 
 /* ==========================================================================
+   Welcome Page on Install
+   ========================================================================== */
+async function openWelcomePage(): Promise<void> {
+  try {
+    const welcomeUrl = chrome.runtime.getURL("src/welcome/index.html");
+    await chrome.tabs.create({ url: welcomeUrl });
+  } catch (err) {
+    console.error("[JobTracker Background] Failed to open welcome page:", err);
+  }
+}
+
+/* ==========================================================================
    5. Lifecycle Listeners (Install, Startup, Alarms, Messages, Storage)
    ========================================================================== */
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_SAVE_PAGE,
@@ -322,6 +334,11 @@ chrome.runtime.onInstalled.addListener(() => {
 
   void rescheduleAllReminders();
   void refreshActionBadge();
+
+  // Open welcome page on first install (not on updates)
+  if (details.reason === "install") {
+    void openWelcomePage();
+  }
 });
 
 chrome.runtime.onStartup.addListener(() => {
