@@ -9,7 +9,6 @@ import { createRoot } from "react-dom/client";
 import {
   Briefcase,
   Calendar,
-  Clock,
   Layout as LayoutIcon,
   Users,
 } from "@shared/icons";
