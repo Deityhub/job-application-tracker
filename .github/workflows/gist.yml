@@ -14,13 +14,6 @@ jobs:
   update-gist:
     name: Update public gist with latest privacy.md
     runs-on: ubuntu-latest
-    # Only actually update the gist on merges to main (or when run manually).
-    # On PRs we just validate that privacy.md exists and is non-empty.
-    if: |
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' &&
-      secrets.GIST_ID != '' &&
-      secrets.GIST_TOKEN != ''
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,10 +26,25 @@ jobs:
           fi
           echo "privacy.md is present and non-empty"
 
-      - name: Update public gist
+      - name: Check if gist secrets are configured
+        id: check-secrets
+        run: |
+          if [ -z "${GIST_ID}" ] || [ -z "${GITHUB_TOKEN}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Gist secrets not configured — skipping gist update."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Gist secrets configured — proceeding with gist update."
+          fi
         env:
           GIST_ID: ${{ secrets.GIST_ID }}
           GITHUB_TOKEN: ${{ secrets.GIST_TOKEN }}
+
+      - name: Update public gist
+        if: steps.check-secrets.outputs.skip == 'false'
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node -e "
             const fs = require('fs');
