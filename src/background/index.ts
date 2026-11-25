@@ -383,6 +383,9 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
    Reminder Notification Helper
    ========================================================================== */
 async function sendReminderNotification(reminder: Reminder): Promise<void> {
+  const settings = await chrome.storage.local.get("settings");
+  if (settings.settings?.showNotifications === false) return;
+
   const notificationId = `reminder-${reminder.id}`;
   try {
     await chrome.notifications.create(notificationId, {

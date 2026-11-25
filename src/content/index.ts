@@ -158,7 +158,7 @@ function extractFromJsonLd(): Partial<ExtractedJobData> {
   return {};
 }
 
-function extractJobData(): ExtractedJobData {
+async function extractJobData(): Promise<ExtractedJobData> {
   const currentUrl = window.location.href;
   const host = window.location.hostname.toLowerCase();
   const ld = extractFromJsonLd();
@@ -169,8 +169,13 @@ function extractJobData(): ExtractedJobData {
   let location = ld.location || "";
   let source = "manual";
 
-  // Determine source from host
-  if (host.includes("linkedin.com")) source = "linkedin";
+  // Check if auto-detect is enabled in settings
+  const settings = await chrome.storage.local.get("settings");
+  const autoDetectEnabled = settings.settings?.autoDetectEnabled ?? true;
+
+  if (autoDetectEnabled) {
+    // Determine source from host
+    if (host.includes("linkedin.com")) source = "linkedin";
   else if (host.includes("indeed.com")) source = "indeed";
   else if (host.includes("glassdoor.com")) source = "glassdoor";
   else if (host.includes("wellfound.com")) source = "wellfound";
@@ -357,6 +362,7 @@ function extractJobData(): ExtractedJobData {
         "[data-automation-id='locations']",
       ]);
   }
+  }
 
   // Generic fallbacks if site-specific selectors didn't match
   if (!title) {
@@ -454,7 +460,7 @@ async function saveCurrentPageJob(): Promise<{
     return { job: existing, alreadyExisted: true };
   }
 
-  const extracted = extractJobData();
+  const extracted = await extractJobData();
   const { storageKey, jobs } = await getStoredJobs();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -742,7 +748,7 @@ function initContentScript(): void {
     if (!message || typeof message.type !== "string") return;
 
     if (message.type === "EXTRACT_JOB_DATA") {
-      sendResponse(extractJobData());
+      extractJobData().then((data) => sendResponse(data));
       return true;
     }
 
