@@ -22,6 +22,7 @@ import {
 import type { Reminder } from "@shared/storage";
 import { formatDate, formatDateTime } from "@shared/utils";
 import "./styles.css";
+import { Sun, Moon, X as XIcon } from "@shared/icons";
 
 /* ==========================================================================
    Theme Initialization (runs before React mounts to prevent flicker)
@@ -203,6 +204,7 @@ const PopupApp: React.FC = () => {
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [salary, setSalary] = useState("");
+  const [currency, setCurrency] = useState<"USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD">("USD");
   const [location, setLocation] = useState("");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
@@ -412,6 +414,7 @@ const PopupApp: React.FC = () => {
       url: url.trim(),
       source: source === "manual" ? undefined : source,
       salaryRange: salary.trim() || undefined,
+      currency: currency || undefined,
       status: status,
       appliedDate: now,
       updatedDate: now,
@@ -624,7 +627,11 @@ const PopupApp: React.FC = () => {
             aria-label="Toggle color theme"
             onClick={togglePopupTheme}
           >
-            {theme === "dark" ? "☀" : "☾"}
+            {theme === "dark" ? (
+              <Sun size={16} strokeWidth={2} />
+            ) : (
+              <Moon size={16} strokeWidth={2} />
+            )}
           </button>
           <button
             type="button"
@@ -837,7 +844,7 @@ const PopupApp: React.FC = () => {
                             fontSize: "10px",
                           }}
                         >
-                          ✕
+                          <XIcon size={14} strokeWidth={2} />
                         </button>
                       </span>
                     ))}
@@ -926,7 +933,7 @@ const PopupApp: React.FC = () => {
                             fontSize: "12px",
                           }}
                         >
-                          ✕
+                          <XIcon size={14} strokeWidth={2} />
                         </button>
                       </label>
                     ))}
@@ -1012,6 +1019,23 @@ const PopupApp: React.FC = () => {
                       value={salary}
                       onChange={(e) => setSalary(e.target.value)}
                     />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-cap-currency">
+                      Currency
+                    </label>
+                    <select
+                      id="jt-cap-currency"
+                      className="jt-select"
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value as "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD")}
+                    >
+                      {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map((cur) => (
+                        <option key={cur} value={cur}>
+                          {cur}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -1130,7 +1154,7 @@ const PopupApp: React.FC = () => {
                             fontSize: "10px",
                           }}
                         >
-                          ✕
+                          <XIcon size={14} strokeWidth={2} />
                         </button>
                       </span>
                     ))}
@@ -1350,7 +1374,7 @@ const PopupApp: React.FC = () => {
                         fontSize: "12px",
                       }}
                     >
-                      ✕
+                      <XIcon size={14} strokeWidth={2} />
                     </button>
                   </div>
                 ))
@@ -1414,8 +1438,8 @@ const PopupApp: React.FC = () => {
                       fontSize: "12px",
                     }}
                   >
-                    ✕
-                  </button>
+                      <XIcon size={14} strokeWidth={2} />
+                    </button>
                 </div>
               ))}
 
