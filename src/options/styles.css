@@ -158,14 +158,26 @@ body,
 }
 
 .sidebar-nav-icon {
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
-  text-align: center;
+  height: 16px;
   color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.sidebar-nav-icon svg {
+  width: 18px;
+  height: 18px;
 }
 
 .sidebar-nav-item.is-active .sidebar-nav-icon {
   color: var(--accent-primary);
+}
+
+.sidebar-nav-item.is-active .sidebar-nav-icon svg {
+  stroke: var(--accent-primary);
 }
 
 .sidebar-nav-count {
@@ -710,6 +722,41 @@ body,
     width: 100vw;
     max-width: 100vw;
   }
+}
+
+/* ==========================================================================
+   Compact View Styles
+   ========================================================================== */
+.options-shell.is-compact .jt-table td,
+.options-shell.is-compact .jt-table th {
+  padding: 6px 12px;
+  font-size: var(--text-xs);
+}
+
+.options-shell.is-compact .board-column {
+  width: 220px;
+  min-width: 180px;
+  padding: 6px;
+  gap: 6px;
+}
+
+.options-shell.is-compact .board-card {
+  padding: 6px 8px;
+  font-size: var(--text-xs);
+}
+
+.options-shell.is-compact .board-card-title {
+  font-size: var(--text-xs);
+  margin-bottom: 4px;
+}
+
+.options-shell.is-compact .board-card-company {
+  font-size: var(--text-2xs);
+  margin-bottom: 2px;
+}
+
+.options-shell.is-compact .board-card-meta {
+  font-size: var(--text-2xs);
 }
 
 /* ==========================================================================

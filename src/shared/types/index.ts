@@ -73,6 +73,7 @@ export interface JobApplication {
   notes?: string;
   salaryRange?: string;
   salary?: string; // backward compat: short form salary
+  currency?: string; // per-job currency override (e.g. "EUR", "GBP")
   contactPerson?: string;
   contactEmail?: string;
   followUpDate?: string; // ISO date string for reminders
@@ -154,7 +155,6 @@ export interface Settings {
   theme: "light" | "dark" | "system";
   compactView: boolean;
   showNotifications: boolean;
-  currency: string;
 }
 
 // Status configuration for UI

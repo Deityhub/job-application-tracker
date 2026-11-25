@@ -50,7 +50,6 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   compactView: false,
   showNotifications: true,
-  currency: "USD",
 };
 
 // Type for storage area

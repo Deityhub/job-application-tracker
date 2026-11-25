@@ -28,6 +28,20 @@ import {
 import { DEFAULT_SETTINGS, settingsStorage } from "@shared/storage";
 import "./styles.css";
 import { formatDate, formatDateTime } from "@shared/utils";
+import {
+  Layout,
+  Calendar,
+  Quote,
+  Gear,
+  Sun,
+  Moon,
+  Edit as EditIcon,
+  X as XIcon,
+  Trash as TrashIcon,
+  Search,
+  ArrowUp,
+  ArrowDown,
+} from "@shared/icons";
 
 /* ==========================================================================
    Theme Initialization (runs before React mounts to prevent flicker)
@@ -44,9 +58,13 @@ function resolveStoredTheme(): ThemeMode {
 
 function applyStoredTheme(): void {
   chrome.storage.local.get(["theme", "jt_theme"], (result) => {
-    let theme: ThemeMode = (result.theme || result.jt_theme || "light") as ThemeMode;
+    let theme: ThemeMode = (result.theme ||
+      result.jt_theme ||
+      "light") as ThemeMode;
     if (theme === "system") {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
     }
     document.documentElement.setAttribute("data-theme", theme);
     sessionStorage.setItem("jt-theme", theme);
@@ -72,17 +90,6 @@ function formatNowISO(): string {
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
-
-const CURRENCY_OPTIONS: Settings["currency"][] = [
-  "USD",
-  "EUR",
-  "GBP",
-  "JPY",
-  "CAD",
-  "AUD",
-  "INR",
-  "SGD",
-];
 
 /* ==========================================================================
    Concept B Brand Mark SVG
@@ -144,6 +151,7 @@ const OptionsApp: React.FC = () => {
   const [newTitle, setNewTitle] = useState<string>("");
   const [newCompany, setNewCompany] = useState<string>("");
   const [newSalary, setNewSalary] = useState<string>("");
+  const [newCurrency, setNewCurrency] = useState<"USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD">("USD");
   const [newUrl, setNewUrl] = useState<string>("");
 
   // Kanban Drag-and-Drop State
@@ -163,10 +171,10 @@ const OptionsApp: React.FC = () => {
     Partial<JobDocument>
   >({});
   const [editingInterviewId, setEditingInterviewId] = useState<string | null>(
-    null,
+    null
   );
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(
-    null,
+    null
   );
 
   // Non-blocking Toast Banner
@@ -239,14 +247,17 @@ const OptionsApp: React.FC = () => {
     // Live sync when jobs/settings/theme are saved from Popup or Content Script pill
     const handleStorageChange = (
       changes: { [key: string]: chrome.storage.StorageChange },
-      areaName: string,
+      areaName: string
     ) => {
       if (areaName !== "local") return;
       if (changes.jobApplications?.newValue) {
         setJobs(changes.jobApplications.newValue as JobApplication[]);
       }
       if (changes.settings?.newValue) {
-        const merged = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue as object) };
+        const merged = {
+          ...DEFAULT_SETTINGS,
+          ...(changes.settings.newValue as object),
+        };
         setSettings(merged);
       }
       if (changes.theme?.newValue) {
@@ -274,7 +285,7 @@ const OptionsApp: React.FC = () => {
   // Selected job object for the detail overlay
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) || null,
-    [jobs, selectedJobId],
+    [jobs, selectedJobId]
   );
 
   // Sync draft notes & snippet fields when selected job changes
@@ -387,7 +398,7 @@ const OptionsApp: React.FC = () => {
       ) {
         e.preventDefault();
         const currentIndex = filteredJobs.findIndex(
-          (j) => j.id === selectedJobId,
+          (j) => j.id === selectedJobId
         );
         if (e.key === "ArrowDown") {
           const nextIdx =
@@ -430,6 +441,7 @@ const OptionsApp: React.FC = () => {
       position: newTitle.trim(),
       url: newUrl.trim() || "https://example.com",
       salaryRange: newSalary.trim() || undefined,
+      currency: newCurrency || undefined,
       status: "wishlist",
       appliedDate: today,
       updatedDate: today,
@@ -503,7 +515,7 @@ const OptionsApp: React.FC = () => {
             snippet: readerSnippet.trim() || undefined,
             updatedDate: today,
           }
-        : job,
+        : job
     );
     await persistJobs(updated);
     if (!silent) showToast("Details & notes saved");
@@ -542,7 +554,7 @@ const OptionsApp: React.FC = () => {
     (field: string, value: string | JobSource | undefined) => {
       setEditForm((prev) => ({ ...prev, [field]: value }));
     },
-    [],
+    []
   );
 
   const handleSaveEditForm = async () => {
@@ -560,7 +572,7 @@ const OptionsApp: React.FC = () => {
             snippet: readerSnippet.trim() || undefined,
             updatedDate: today,
           }
-        : job,
+        : job
     );
     await persistJobs(updated);
     setIsEditMode(false);
@@ -619,8 +631,8 @@ const OptionsApp: React.FC = () => {
               interviewer: editInterviewDraft.interviewer,
               notes: editInterviewDraft.notes,
             }
-          : int,
-      ),
+          : int
+      )
     );
     setEditingInterviewId(null);
     setEditInterviewDraft({});
@@ -678,8 +690,8 @@ const OptionsApp: React.FC = () => {
               url: editDocumentDraft.url,
               fileName: editDocumentDraft.fileName,
             }
-          : doc,
-      ),
+          : doc
+      )
     );
     setEditingDocumentId(null);
     setEditDocumentDraft({});
@@ -698,7 +710,7 @@ const OptionsApp: React.FC = () => {
   const handleAddTag = (e: React.FormEvent) => {
     e.preventDefault();
     const tagInput = e.currentTarget.querySelector(
-      'input[name="newTag"]',
+      'input[name="newTag"]'
     ) as HTMLInputElement;
     const tag = tagInput?.value.trim();
     if (tag && !editTags.includes(tag)) {
@@ -715,7 +727,7 @@ const OptionsApp: React.FC = () => {
     const updated = jobs.map((job) => {
       if (job.id !== jobId) return job;
       const nextList = (job.checklist || []).map((item) =>
-        item.id === itemId ? { ...item, done: !item.done } : item,
+        item.id === itemId ? { ...item, done: !item.done } : item
       );
       return { ...job, checklist: nextList };
     });
@@ -734,7 +746,7 @@ const OptionsApp: React.FC = () => {
     const updated = jobs.map((job) =>
       job.id === selectedJob.id
         ? { ...job, checklist: [...(job.checklist || []), newItem] }
-        : job,
+        : job
     );
     setNewCheckText("");
     await persistJobs(updated);
@@ -762,7 +774,7 @@ const OptionsApp: React.FC = () => {
     const payload = JSON.stringify(
       { exportedAt: new Date().toISOString(), jobs },
       null,
-      2,
+      2
     );
     const blob = new Blob([payload], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -811,15 +823,15 @@ const OptionsApp: React.FC = () => {
      ======================================================================== */
   const interviewCount = useMemo(
     () => jobs.filter((j) => j.status === "interviewing").length,
-    [jobs],
+    [jobs]
   );
   const activeCount = useMemo(
     () => jobs.filter((j) => j.status !== "rejected").length,
-    [jobs],
+    [jobs]
   );
   const snippetJobs = useMemo(
     () => jobs.filter((j) => Boolean(j.snippet && j.snippet.trim())),
-    [jobs],
+    [jobs]
   );
 
   const sectionTitles: Record<
@@ -864,8 +876,8 @@ const OptionsApp: React.FC = () => {
         <section className="settings-card">
           <div className="settings-card-title">Appearance & Color Theme</div>
           <div className="settings-card-desc">
-            Choose between Crisp Editorial Daylight, Dark Slate, or automatic
-            OS theme sync.
+            Choose between Crisp Editorial Daylight, Dark Slate, or automatic OS
+            theme sync.
           </div>
           <div className="jt-segmented" style={{ maxWidth: "320px" }}>
             {(["light", "dark", "system"] as ThemeMode[]).map((mode) => (
@@ -897,22 +909,38 @@ const OptionsApp: React.FC = () => {
                 Infer LinkedIn/Indeed/etc. from the posting URL
               </span>
             </label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.autoDetectEnabled}
-              className={`jt-btn ${
-                settings.autoDetectEnabled ? "jt-btn--primary" : "jt-btn--ghost"
-              } jt-btn--sm`}
-              onClick={() =>
-                handleSettingsChange(
-                  "autoDetectEnabled",
-                  !settings.autoDetectEnabled,
-                )
-              }
-            >
-              {settings.autoDetectEnabled ? "On" : "Off"}
-            </button>
+            <div style={{ display: "flex", gap: "4px" }}>
+              <button
+                type="button"
+                role="button"
+                aria-pressed={settings.autoDetectEnabled}
+                className={`jt-btn jt-btn--sm ${
+                  settings.autoDetectEnabled
+                    ? "jt-btn--primary"
+                    : "jt-btn--ghost"
+                }`}
+                onClick={() =>
+                  handleSettingsChange("autoDetectEnabled", true)
+                }
+              >
+                On
+              </button>
+              <button
+                type="button"
+                role="button"
+                aria-pressed={!settings.autoDetectEnabled}
+                className={`jt-btn jt-btn--sm ${
+                  !settings.autoDetectEnabled
+                    ? "jt-btn--primary"
+                    : "jt-btn--ghost"
+                }`}
+                onClick={() =>
+                  handleSettingsChange("autoDetectEnabled", false)
+                }
+              >
+                Off
+              </button>
+            </div>
           </div>
           <div className="jt-field">
             <label className="jt-label">
@@ -930,7 +958,7 @@ const OptionsApp: React.FC = () => {
               onChange={(e) =>
                 handleSettingsChange(
                   "reminderDefaultDays",
-                  parseInt(e.target.value) || 7,
+                  parseInt(e.target.value) || 7
                 )
               }
             />
@@ -942,19 +970,30 @@ const OptionsApp: React.FC = () => {
                 Tighter rows in table & board views
               </span>
             </label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.compactView}
-              className={`jt-btn ${
-                settings.compactView ? "jt-btn--primary" : "jt-btn--ghost"
-              } jt-btn--sm`}
-              onClick={() =>
-                handleSettingsChange("compactView", !settings.compactView)
-              }
-            >
-              {settings.compactView ? "On" : "Off"}
-            </button>
+            <div style={{ display: "flex", gap: "4px" }}>
+              <button
+                type="button"
+                role="button"
+                aria-pressed={settings.compactView}
+                className={`jt-btn jt-btn--sm ${
+                  settings.compactView ? "jt-btn--primary" : "jt-btn--ghost"
+                }`}
+                onClick={() => handleSettingsChange("compactView", true)}
+              >
+                On
+              </button>
+              <button
+                type="button"
+                role="button"
+                aria-pressed={!settings.compactView}
+                className={`jt-btn jt-btn--sm ${
+                  !settings.compactView ? "jt-btn--primary" : "jt-btn--ghost"
+                }`}
+                onClick={() => handleSettingsChange("compactView", false)}
+              >
+                Off
+              </button>
+            </div>
           </div>
           <div className="jt-field">
             <label className="jt-label">
@@ -963,39 +1002,38 @@ const OptionsApp: React.FC = () => {
                 Browser reminders and toast alerts
               </span>
             </label>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.showNotifications}
-              className={`jt-btn ${
-                settings.showNotifications ? "jt-btn--primary" : "jt-btn--ghost"
-              } jt-btn--sm`}
-              onClick={() =>
-                handleSettingsChange("showNotifications", !settings.showNotifications)
-              }
-            >
-              {settings.showNotifications ? "On" : "Off"}
-            </button>
-          </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Default currency
-              <span className="jt-label-hint">Used for salary displays</span>
-            </label>
-            <select
-              className="jt-select"
-              value={settings.currency}
-              onChange={(e) => {
-                const next: Settings["currency"] = (e.target as HTMLSelectElement).value;
-                handleSettingsChange("currency", next);
-              }}
-            >
-              {CURRENCY_OPTIONS.map((cur) => (
-                <option key={cur} value={cur}>
-                  {cur}
-                </option>
-              ))}
-            </select>
+            <div style={{ display: "flex", gap: "4px" }}>
+              <button
+                type="button"
+                role="button"
+                aria-pressed={settings.showNotifications}
+                className={`jt-btn jt-btn--sm ${
+                  settings.showNotifications
+                    ? "jt-btn--primary"
+                    : "jt-btn--ghost"
+                }`}
+                onClick={() =>
+                  handleSettingsChange("showNotifications", true)
+                }
+              >
+                On
+              </button>
+              <button
+                type="button"
+                role="button"
+                aria-pressed={!settings.showNotifications}
+                className={`jt-btn jt-btn--sm ${
+                  !settings.showNotifications
+                    ? "jt-btn--primary"
+                    : "jt-btn--ghost"
+                }`}
+                onClick={() =>
+                  handleSettingsChange("showNotifications", false)
+                }
+              >
+                Off
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1044,8 +1082,7 @@ const OptionsApp: React.FC = () => {
             </span>
             <span>Step through application rows</span>
             <span>
-              <kbd className="jt-kbd">↑</kbd> /{" "}
-              <kbd className="jt-kbd">↓</kbd>
+              <kbd className="jt-kbd">↑</kbd> / <kbd className="jt-kbd">↓</kbd>
             </span>
             <span>Close detail overlay or active modal</span>
             <kbd className="jt-kbd">Esc</kbd>
@@ -1088,14 +1125,11 @@ const OptionsApp: React.FC = () => {
      Render
      ======================================================================== */
   return (
-    <div className="options-shell">
+    <div className={`options-shell ${settings.compactView ? "is-compact" : ""}`}>
       {/* ====================================================================
           1. Persistent Left Navigation Sidebar (fixed)
           ==================================================================== */}
-      <aside
-        className="options-sidebar"
-        aria-label="Workspace Navigation"
-      >
+      <aside className="options-sidebar" aria-label="Workspace Navigation">
         <div className="sidebar-top">
           <div className="sidebar-brand">
             <div className="sidebar-brand-left">
@@ -1111,7 +1145,11 @@ const OptionsApp: React.FC = () => {
                 handleThemeChange(theme === "dark" ? "light" : "dark")
               }
             >
-              {theme === "dark" ? "☀" : "☾"}
+              {theme === "dark" ? (
+                <Sun size={16} strokeWidth={2} />
+              ) : (
+                <Moon size={16} strokeWidth={2} />
+              )}
             </button>
           </div>
 
@@ -1124,8 +1162,8 @@ const OptionsApp: React.FC = () => {
               onClick={() => setActiveNav("all")}
             >
               <span className="sidebar-nav-label">
-                <span className="sidebar-nav-icon" aria-hidden="true">
-                  ▤
+                <span className="sidebar-nav-icon">
+                  <Layout size={18} strokeWidth={2} />
                 </span>
                 <span>All Applications</span>
               </span>
@@ -1138,8 +1176,8 @@ const OptionsApp: React.FC = () => {
               onClick={() => setActiveNav("interviews")}
             >
               <span className="sidebar-nav-label">
-                <span className="sidebar-nav-icon" aria-hidden="true">
-                  ◈
+                <span className="sidebar-nav-icon">
+                  <Calendar size={18} strokeWidth={2} />
                 </span>
                 <span>Interviews</span>
               </span>
@@ -1152,8 +1190,8 @@ const OptionsApp: React.FC = () => {
               onClick={() => setActiveNav("snippets")}
             >
               <span className="sidebar-nav-label">
-                <span className="sidebar-nav-icon" aria-hidden="true">
-                  ❝
+                <span className="sidebar-nav-icon">
+                  <Quote size={18} strokeWidth={2} />
                 </span>
                 <span>Saved Snippets</span>
               </span>
@@ -1166,8 +1204,8 @@ const OptionsApp: React.FC = () => {
               onClick={() => setActiveNav("settings")}
             >
               <span className="sidebar-nav-label">
-                <span className="sidebar-nav-icon" aria-hidden="true">
-                  ⚙
+                <span className="sidebar-nav-icon">
+                  <Gear size={18} strokeWidth={2} />
                 </span>
                 <span>Settings & Theme</span>
               </span>
@@ -1213,7 +1251,7 @@ const OptionsApp: React.FC = () => {
               <>
                 <div className="jt-search-wrap options-search-box">
                   <span className="jt-search-icon" aria-hidden="true">
-                    ⌕
+                    <Search size={16} strokeWidth={2} />
                   </span>
                   <input
                     ref={searchInputRef}
@@ -1308,6 +1346,23 @@ const OptionsApp: React.FC = () => {
                   />
                 </div>
                 <div className="jt-field">
+                  <label className="jt-label" htmlFor="opt-add-currency">
+                    Currency
+                  </label>
+                  <select
+                    id="opt-add-currency"
+                    className="jt-select"
+                    value={newCurrency}
+                    onChange={(e) => setNewCurrency(e.target.value as "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD")}
+                  >
+                    {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map((cur) => (
+                      <option key={cur} value={cur}>
+                        {cur}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="jt-field">
                   <label className="jt-label" htmlFor="opt-add-url">
                     Posting URL
                   </label>
@@ -1350,8 +1405,8 @@ const OptionsApp: React.FC = () => {
                   {filteredJobs.length === 1 ? "role" : "roles"}
                 </span>
                 <span>
-                  <kbd className="jt-kbd">↑</kbd> <kbd className="jt-kbd">↓</kbd>{" "}
-                  navigate
+                  <kbd className="jt-kbd"><ArrowUp size={12} /></kbd>{" "}
+                  <kbd className="jt-kbd"><ArrowDown size={12} /></kbd> navigate
                 </span>
               </div>
             </div>
@@ -1366,9 +1421,9 @@ const OptionsApp: React.FC = () => {
                     No matching job applications
                   </div>
                   <div className="jt-empty-desc">
-                    Capture roles directly from LinkedIn, Wellfound, or Greenhouse
-                    using the toolbar icon or floating page pill, or click{" "}
-                    <strong>+ Add Role</strong> above.
+                    Capture roles directly from LinkedIn, Wellfound, or
+                    Greenhouse using the toolbar icon or floating page pill, or
+                    click <strong>+ Add Role</strong> above.
                   </div>
                   {searchQuery && (
                     <button
@@ -1406,11 +1461,7 @@ const OptionsApp: React.FC = () => {
                         </th>
                         <th onClick={() => handleSort("status")}>
                           Stage{" "}
-                          {sortField === "status"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          {sortField === "status" ? (sortAsc ? "↑" : "↓") : "↕"}
                         </th>
                         <th onClick={() => handleSort("appliedDate")}>
                           Date Saved{" "}
@@ -1440,7 +1491,9 @@ const OptionsApp: React.FC = () => {
                             </div>
                           </td>
                           <td>
-                            <div className="table-role-title">{job.position}</div>
+                            <div className="table-role-title">
+                              {job.position}
+                            </div>
                             {job.salaryRange && (
                               <div className="table-role-sub">
                                 {job.salaryRange}
@@ -1471,7 +1524,7 @@ const OptionsApp: React.FC = () => {
                 <div className="options-board-wrap">
                   {STATUS_ORDER.map((stage) => {
                     const stageJobs = filteredJobs.filter(
-                      (j) => j.status === stage,
+                      (j) => j.status === stage
                     );
                     return (
                       <section
@@ -1516,7 +1569,9 @@ const OptionsApp: React.FC = () => {
                             <div className="board-card-company">
                               <span>{job.company}</span>
                             </div>
-                            <div className="board-card-title">{job.position}</div>
+                            <div className="board-card-title">
+                              {job.position}
+                            </div>
                             <div className="board-card-meta">
                               <span>{job.salaryRange || "—"}</span>
                               <span>{formatDate(job.appliedDate)}</span>
@@ -1540,8 +1595,9 @@ const OptionsApp: React.FC = () => {
                     No highlighted snippets yet
                   </div>
                   <div className="jt-empty-desc">
-                    Highlight text on any job posting before clicking the floating
-                    pill or right-click menu to save key requirements here.
+                    Highlight text on any job posting before clicking the
+                    floating pill or right-click menu to save key requirements
+                    here.
                   </div>
                 </div>
               ) : (
@@ -1592,7 +1648,14 @@ const OptionsApp: React.FC = () => {
             aria-label="Application Details and Notes"
           >
             <div className="job-detail-panel-header">
-              <div style={{ display: "flex", alignItems: "center", gap: "6px", justifyContent: "flex-end" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  justifyContent: "flex-end",
+                }}
+              >
                 {isEditMode ? (
                   <>
                     <button
@@ -1614,12 +1677,12 @@ const OptionsApp: React.FC = () => {
                   <>
                     <button
                       type="button"
-                      className="jt-btn jt-btn--slate"
+                      className="jt-btn jt-btn--ghost"
                       title="Edit all fields"
                       aria-label="Enter edit mode"
                       onClick={handleToggleEditMode}
                     >
-                      ✎
+                      <EditIcon size={14} strokeWidth={2} />
                     </button>
                   </>
                 )}
@@ -1630,7 +1693,7 @@ const OptionsApp: React.FC = () => {
                   aria-label="Close details overlay"
                   onClick={() => setSelectedJobId(null)}
                 >
-                  ✕
+                  <XIcon size={16} strokeWidth={2} />
                 </button>
               </div>
 
@@ -1696,10 +1759,13 @@ const OptionsApp: React.FC = () => {
                       {isEditMode
                         ? editForm.salaryRange
                         : selectedJob.salaryRange}
+                      {` ${
+                        isEditMode ? editForm.currency : selectedJob.currency
+                      }`}
                     </span>
                   )}
                 </div>
-              </div>              
+              </div>
             </div>
 
             <div className="job-detail-panel-body">
@@ -1739,19 +1805,24 @@ const OptionsApp: React.FC = () => {
                           onChange={(e) =>
                             handleEditFormChange(
                               "source",
-                              e.target.value as JobSource,
+                              e.target.value as JobSource
                             )
                           }
                         >
-                          {Object.entries(SOURCE_CONFIG).map(([key, config]) => (
-                            <option key={key} value={key}>
-                              {config.label}
-                            </option>
-                          ))}
+                          {Object.entries(SOURCE_CONFIG).map(
+                            ([key, config]) => (
+                              <option key={key} value={key}>
+                                {config.label}
+                              </option>
+                            )
+                          )}
                         </select>
                       </div>
                       <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-edit-appliedDate">
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-edit-appliedDate"
+                        >
                           Applied Date
                         </label>
                         <input
@@ -1765,7 +1836,10 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-edit-salaryRange">
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-edit-salaryRange"
+                        >
                           Salary Range
                         </label>
                         <input
@@ -1779,7 +1853,43 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-edit-contactPerson">
+                        <label className="jt-label" htmlFor="jt-edit-currency">
+                          Currency
+                        </label>
+                        <select
+                          id="jt-edit-currency"
+                          className="jt-select"
+                          value={editForm.currency || "USD"}
+                          onChange={(e) =>
+                            handleEditFormChange(
+                              "currency",
+                              e.target.value as
+                                | "USD"
+                                | "EUR"
+                                | "GBP"
+                                | "JPY"
+                                | "CAD"
+                                | "AUD"
+                                | "INR"
+                                | "SGD"
+                                | undefined
+                            )
+                          }
+                        >
+                          {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map(
+                            (cur) => (
+                              <option key={cur} value={cur}>
+                                {cur}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </div>
+                      <div className="jt-field">
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-edit-contactPerson"
+                        >
                           Contact Person
                         </label>
                         <input
@@ -1788,12 +1898,18 @@ const OptionsApp: React.FC = () => {
                           placeholder="Recruiter / Hiring Manager name"
                           value={editForm.contactPerson || ""}
                           onChange={(e) =>
-                            handleEditFormChange("contactPerson", e.target.value)
+                            handleEditFormChange(
+                              "contactPerson",
+                              e.target.value
+                            )
                           }
                         />
                       </div>
                       <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-edit-contactEmail">
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-edit-contactEmail"
+                        >
                           Contact Email
                         </label>
                         <input
@@ -1808,7 +1924,10 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-edit-followUpDate">
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-edit-followUpDate"
+                        >
                           Follow-Up Date
                         </label>
                         <input
@@ -1822,7 +1941,10 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-edit-interviewDate">
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-edit-interviewDate"
+                        >
                           Next Interview Date
                         </label>
                         <input
@@ -1831,7 +1953,10 @@ const OptionsApp: React.FC = () => {
                           className="jt-input"
                           value={editForm.interviewDate || ""}
                           onChange={(e) =>
-                            handleEditFormChange("interviewDate", e.target.value)
+                            handleEditFormChange(
+                              "interviewDate",
+                              e.target.value
+                            )
                           }
                         />
                       </div>
@@ -1877,7 +2002,7 @@ const OptionsApp: React.FC = () => {
                                 lineHeight: 1,
                               }}
                             >
-                              ✕
+                              <XIcon size={14} strokeWidth={2} />
                             </button>
                           </span>
                         ))}
@@ -1911,7 +2036,7 @@ const OptionsApp: React.FC = () => {
                         onChange={(e) =>
                           handleStageChange(
                             selectedJob.id,
-                            e.target.value as JobStatus,
+                            e.target.value as JobStatus
                           )
                         }
                       >
@@ -2011,7 +2136,8 @@ const OptionsApp: React.FC = () => {
                                     id={`jt-int-title-${interview.id}`}
                                     className="jt-input"
                                     value={
-                                      editInterviewDraft.title || interview.title
+                                      editInterviewDraft.title ||
+                                      interview.title
                                     }
                                     onChange={(e) =>
                                       setEditInterviewDraft({
@@ -2226,10 +2352,12 @@ const OptionsApp: React.FC = () => {
                                   <button
                                     type="button"
                                     className="jt-btn jt-btn--ghost jt-btn--icon jt-btn--sm"
-                                    onClick={() => handleEditInterview(interview)}
+                                    onClick={() =>
+                                      handleEditInterview(interview)
+                                    }
                                     title="Edit"
                                   >
-                                    ✎
+                                    <EditIcon size={14} strokeWidth={2} />
                                   </button>
                                   <button
                                     type="button"
@@ -2240,7 +2368,7 @@ const OptionsApp: React.FC = () => {
                                     }
                                     title="Delete"
                                   >
-                                    🗑
+                                    <TrashIcon size={14} strokeWidth={2} />
                                   </button>
                                 </div>
                               </div>
@@ -2320,7 +2448,10 @@ const OptionsApp: React.FC = () => {
                           }}
                         >
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label className="jt-label" htmlFor="jt-new-int-title">
+                            <label
+                              className="jt-label"
+                              htmlFor="jt-new-int-title"
+                            >
                               Title
                             </label>
                             <input
@@ -2338,7 +2469,10 @@ const OptionsApp: React.FC = () => {
                             />
                           </div>
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label className="jt-label" htmlFor="jt-new-int-date">
+                            <label
+                              className="jt-label"
+                              htmlFor="jt-new-int-date"
+                            >
                               Date & Time
                             </label>
                             <input
@@ -2436,8 +2570,14 @@ const OptionsApp: React.FC = () => {
                             />
                           </div>
                         </div>
-                        <div className="jt-field" style={{ marginBottom: "8px" }}>
-                          <label className="jt-label" htmlFor="jt-new-int-notes">
+                        <div
+                          className="jt-field"
+                          style={{ marginBottom: "8px" }}
+                        >
+                          <label
+                            className="jt-label"
+                            htmlFor="jt-new-int-notes"
+                          >
                             Notes
                           </label>
                           <textarea
@@ -2518,7 +2658,9 @@ const OptionsApp: React.FC = () => {
                                   <select
                                     id={`jt-doc-type-${document.id}`}
                                     className="jt-select"
-                                    value={editDocumentDraft.type || document.type}
+                                    value={
+                                      editDocumentDraft.type || document.type
+                                    }
                                     onChange={(e) =>
                                       setEditDocumentDraft({
                                         ...editDocumentDraft,
@@ -2531,7 +2673,7 @@ const OptionsApp: React.FC = () => {
                                         <option key={key} value={key}>
                                           {config.label}
                                         </option>
-                                      ),
+                                      )
                                     )}
                                   </select>
                                 </div>
@@ -2586,7 +2728,9 @@ const OptionsApp: React.FC = () => {
                                     className="jt-input jt-input--mono"
                                     placeholder="https://..."
                                     value={
-                                      editDocumentDraft.url || document.url || ""
+                                      editDocumentDraft.url ||
+                                      document.url ||
+                                      ""
                                     }
                                     onChange={(e) =>
                                       setEditDocumentDraft({
@@ -2660,8 +2804,8 @@ const OptionsApp: React.FC = () => {
                                   }}
                                 >
                                   <span style={{ fontSize: "16px" }}>
-                                    {DOCUMENT_TYPE_CONFIG[document.type]?.icon ||
-                                      "📎"}
+                                    {DOCUMENT_TYPE_CONFIG[document.type]
+                                      ?.icon || "📎"}
                                   </span>
                                   <div>
                                     <div
@@ -2679,8 +2823,8 @@ const OptionsApp: React.FC = () => {
                                         color: "var(--text-muted)",
                                       }}
                                     >
-                                      {DOCUMENT_TYPE_CONFIG[document.type]?.label ||
-                                        document.type}
+                                      {DOCUMENT_TYPE_CONFIG[document.type]
+                                        ?.label || document.type}
                                     </div>
                                   </div>
                                 </div>
@@ -2691,7 +2835,7 @@ const OptionsApp: React.FC = () => {
                                     onClick={() => handleEditDocument(document)}
                                     title="Edit"
                                   >
-                                    ✎
+                                    <EditIcon size={14} strokeWidth={2} />
                                   </button>
                                   <button
                                     type="button"
@@ -2702,7 +2846,7 @@ const OptionsApp: React.FC = () => {
                                     }
                                     title="Delete"
                                   >
-                                    🗑
+                                    <TrashIcon size={14} strokeWidth={2} />
                                   </button>
                                 </div>
                               </div>
@@ -2760,7 +2904,10 @@ const OptionsApp: React.FC = () => {
                           }}
                         >
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label className="jt-label" htmlFor="jt-new-doc-type">
+                            <label
+                              className="jt-label"
+                              htmlFor="jt-new-doc-type"
+                            >
                               Type
                             </label>
                             <select
@@ -2779,12 +2926,15 @@ const OptionsApp: React.FC = () => {
                                   <option key={key} value={key}>
                                     {config.label}
                                   </option>
-                                ),
+                                )
                               )}
                             </select>
                           </div>
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label className="jt-label" htmlFor="jt-new-doc-label">
+                            <label
+                              className="jt-label"
+                              htmlFor="jt-new-doc-label"
+                            >
                               Label
                             </label>
                             <input
@@ -2811,7 +2961,10 @@ const OptionsApp: React.FC = () => {
                           }}
                         >
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label className="jt-label" htmlFor="jt-new-doc-url">
+                            <label
+                              className="jt-label"
+                              htmlFor="jt-new-doc-url"
+                            >
                               URL
                             </label>
                             <input
@@ -2877,7 +3030,10 @@ const OptionsApp: React.FC = () => {
                               type="checkbox"
                               checked={item.done}
                               onChange={() =>
-                                handleToggleChecklistItem(selectedJob.id, item.id)
+                                handleToggleChecklistItem(
+                                  selectedJob.id,
+                                  item.id
+                                )
                               }
                             />
                             <span>{item.text}</span>
@@ -2963,7 +3119,7 @@ const OptionsApp: React.FC = () => {
                       onChange={(e) =>
                         handleStageChange(
                           selectedJob.id,
-                          e.target.value as JobStatus,
+                          e.target.value as JobStatus
                         )
                       }
                     >
@@ -3215,8 +3371,8 @@ const OptionsApp: React.FC = () => {
                                       color: "var(--text-muted)",
                                     }}
                                   >
-                                    {DOCUMENT_TYPE_CONFIG[document.type]?.label ||
-                                      document.type}
+                                    {DOCUMENT_TYPE_CONFIG[document.type]
+                                      ?.label || document.type}
                                   </div>
                                 </div>
                               </div>
@@ -3261,7 +3417,11 @@ const OptionsApp: React.FC = () => {
                         <span className="jt-label">Tags</span>
                         <div
                           className="jt-tag-list"
-                          style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "6px",
+                          }}
                         >
                           {tags.map((tag) => (
                             <span
@@ -3296,7 +3456,8 @@ const OptionsApp: React.FC = () => {
                             id: `tl-curr-${selectedJob.id}`,
                             label: `Current stage: ${STATUS_CONFIG[selectedJob.status].label}`,
                             date:
-                              selectedJob.updatedDate || selectedJob.appliedDate,
+                              selectedJob.updatedDate ||
+                              selectedJob.appliedDate,
                           },
                           {
                             id: `tl-saved-${selectedJob.id}`,
@@ -3316,7 +3477,10 @@ const OptionsApp: React.FC = () => {
                           </div>
                           <div
                             className="jt-mono"
-                            style={{ fontSize: "11px", color: "var(--text-muted)" }}
+                            style={{
+                              fontSize: "11px",
+                              color: "var(--text-muted)",
+                            }}
                           >
                             {formatDateTime(ev.date)}
                           </div>
@@ -3390,5 +3554,5 @@ const rootElement = document.getElementById("root") || document.body;
 createRoot(rootElement).render(
   <React.StrictMode>
     <OptionsApp />
-  </React.StrictMode>,
+  </React.StrictMode>
 );
