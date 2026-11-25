@@ -1,0 +1,62 @@
+name: Update Public Gist (Privacy Policy)
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'privacy.md'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'privacy.md'
+
+jobs:
+  update-gist:
+    name: Update public gist with latest privacy.md
+    runs-on: ubuntu-latest
+    # Only actually update the gist on merges to main (or when run manually).
+    # On PRs we just validate that privacy.md exists and is non-empty.
+    if: |
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      secrets.GIST_ID != '' &&
+      secrets.GIST_TOKEN != ''
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate privacy.md is non-empty
+        run: |
+          if [ ! -s privacy.md ]; then
+            echo "::error::privacy.md is empty"
+            exit 1
+          fi
+          echo "privacy.md is present and non-empty"
+
+      - name: Update public gist
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GITHUB_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const content = fs.readFileSync('privacy.md', 'utf8');
+            const body = JSON.stringify({ files: { 'privacy.md': { content } } });
+            fs.writeFileSync('/tmp/gist-body.json', body);
+          "
+
+          RESPONSE=$(curl -s -X PATCH "https://api.github.com/gists/${GIST_ID}" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/gist-body.json)
+
+          echo "$RESPONSE" | tee /tmp/gist-response.json
+
+          if echo "$RESPONSE" | grep -q '"id"'; then
+            echo "Gist updated successfully."
+          else
+            echo "::error::Failed to update gist."
+            echo "$RESPONSE"
+            exit 1
+          fi
