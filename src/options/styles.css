@@ -45,7 +45,6 @@ body,
 }
 
 @media (max-width: 760px) {
-
   .options-shell,
   .options-shell.is-reader-closed {
     grid-template-columns: 1fr;
@@ -423,7 +422,9 @@ body,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .board-column.is-drag-over {
@@ -517,7 +518,9 @@ body,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .snippet-card:hover {

@@ -13,40 +13,47 @@ interface ExtractedJobData {
   snippet?: string;
 }
 
+interface TimelineEvent {
+  id: string;
+  label: string;
+  date: string;
+}
+
 interface StoredJobApplication {
   id: string;
   title: string;
   company: string;
   url: string;
   salary?: string;
-  status: 'Saved' | 'Applied' | 'Interviewing' | 'Offer' | 'Rejected';
+  status: "wishlist" | "applied" | "interviewing" | "offer" | "rejected";
   dateAdded: string;
   updatedAt?: string;
   notes?: string;
   snippet?: string;
   checklist?: Array<{ id: string; text: string; done: boolean }>;
+  timeline?: TimelineEvent[];
 }
 
-const HOST_ELEMENT_ID = 'job-tracker-floating-pill-host';
+const HOST_ELEMENT_ID = "job-tracker-floating-pill-host";
 const CANDIDATE_STORAGE_KEYS = [
-  'applications',
-  'jobs',
-  'jobApplications',
-  'job_applications',
+  "applications",
+  "jobs",
+  "jobApplications",
+  "job_applications",
 ] as const;
 
 const TRACKING_PARAMS = new Set([
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_term',
-  'utm_content',
-  'ref',
-  'source',
-  'fbclid',
-  'gclid',
-  'trk',
-  'currentjobid',
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+  "ref",
+  "source",
+  "fbclid",
+  "gclid",
+  "trk",
+  "currentjobid",
 ]);
 
 /* ==========================================================================
@@ -55,16 +62,16 @@ const TRACKING_PARAMS = new Set([
 function normalizeJobUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl.trim());
-    parsed.hash = '';
+    parsed.hash = "";
     for (const key of Array.from(parsed.searchParams.keys())) {
       if (TRACKING_PARAMS.has(key.toLowerCase())) {
         parsed.searchParams.delete(key);
       }
     }
-    parsed.pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+    parsed.pathname = parsed.pathname.replace(/\/+$/, "") || "/";
     return parsed.toString().toLowerCase();
   } catch {
-    return rawUrl.trim().replace(/\/+$/, '').toLowerCase();
+    return rawUrl.trim().replace(/\/+$/, "").toLowerCase();
   }
 }
 
@@ -74,37 +81,47 @@ function normalizeJobUrl(rawUrl: string): string {
 function readText(selectors: string[]): string {
   for (const selector of selectors) {
     const el = document.querySelector(selector);
-    const text = el?.textContent?.replace(/\s+/g, ' ').trim();
+    const text = el?.textContent?.replace(/\s+/g, " ").trim();
     if (text) return text;
   }
-  return '';
+  return "";
 }
 
 function extractFromJsonLd(): Partial<ExtractedJobData> {
   const scripts = Array.from(
-    document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]')
+    document.querySelectorAll<HTMLScriptElement>(
+      'script[type="application/ld+json"]',
+    ),
   );
 
   for (const script of scripts) {
     try {
-      const raw = JSON.parse(script.textContent || '{}');
-      const items = Array.isArray(raw) ? raw : raw['@graph'] ? raw['@graph'] : [raw];
+      const raw = JSON.parse(script.textContent || "{}");
+      const items = Array.isArray(raw)
+        ? raw
+        : raw["@graph"]
+          ? raw["@graph"]
+          : [raw];
 
       for (const item of items) {
-        if (item && item['@type'] === 'JobPosting') {
-          const title = typeof item.title === 'string' ? item.title.trim() : '';
+        if (item && item["@type"] === "JobPosting") {
+          const title = typeof item.title === "string" ? item.title.trim() : "";
           const company =
-            typeof item.hiringOrganization?.name === 'string'
+            typeof item.hiringOrganization?.name === "string"
               ? item.hiringOrganization.name.trim()
-              : '';
+              : "";
 
-          let salary = '';
+          let salary = "";
           const baseSalary = item.baseSalary?.value;
           if (baseSalary) {
-            const currency = item.baseSalary?.currency || '';
-            if (typeof baseSalary.minValue !== 'undefined' && typeof baseSalary.maxValue !== 'undefined') {
-              salary = `${currency} ${baseSalary.minValue} – ${baseSalary.maxValue}`.trim();
-            } else if (typeof baseSalary.value !== 'undefined') {
+            const currency = item.baseSalary?.currency || "";
+            if (
+              typeof baseSalary.minValue !== "undefined" &&
+              typeof baseSalary.maxValue !== "undefined"
+            ) {
+              salary =
+                `${currency} ${baseSalary.minValue} – ${baseSalary.maxValue}`.trim();
+            } else if (typeof baseSalary.value !== "undefined") {
               salary = `${currency} ${baseSalary.value}`.trim();
             }
           }
@@ -125,19 +142,13 @@ function extractJobData(): ExtractedJobData {
   const host = window.location.hostname.toLowerCase();
   const ld = extractFromJsonLd();
 
-  let title = ld.title || '';
-  let company = ld.company || '';
-  let salary = ld.salary || '';
+  let title = ld.title || "";
+  let company = ld.company || "";
+  let salary = ld.salary || "";
 
   // Wellfound (AngelList Talent)
-  if (host.includes('wellfound.com')) {
-    title =
-      title ||
-      readText([
-        'h1',
-        '[data-test="JobTitle"]',
-        'header h2',
-      ]);
+  if (host.includes("wellfound.com")) {
+    title = title || readText(["h1", '[data-test="JobTitle"]', "header h2"]);
     company =
       company ||
       readText([
@@ -146,70 +157,78 @@ function extractJobData(): ExtractedJobData {
         '[data-test="StartupHeader"] a',
       ]);
     salary =
-      salary ||
-      readText([
-        '[data-test="JobSalary"]',
-        'span[class*="salary"]',
-      ]);
+      salary || readText(['[data-test="JobSalary"]', 'span[class*="salary"]']);
   }
   // LinkedIn Jobs
-  else if (host.includes('linkedin.com')) {
+  else if (host.includes("linkedin.com")) {
     title =
       title ||
       readText([
-        '.job-details-jobs-unified-top-card__job-title h1',
-        '.jobs-unified-top-card__job-title',
-        'h1.t-24',
-        'h1',
+        ".job-details-jobs-unified-top-card__job-title h1",
+        ".jobs-unified-top-card__job-title",
+        "h1.t-24",
+        "h1",
       ]);
     company =
       company ||
       readText([
-        '.job-details-jobs-unified-top-card__company-name a',
-        '.job-details-jobs-unified-top-card__company-name',
-        '.jobs-unified-top-card__company-name a',
-        '.topcard__org-name-link',
+        ".job-details-jobs-unified-top-card__company-name a",
+        ".job-details-jobs-unified-top-card__company-name",
+        ".jobs-unified-top-card__company-name a",
+        ".topcard__org-name-link",
       ]);
     salary =
       salary ||
       readText([
-        '.job-details-jobs-unified-top-card__job-insight--highlight span',
-        '.salary-main-rail__data-body',
+        ".job-details-jobs-unified-top-card__job-insight--highlight span",
+        ".salary-main-rail__data-body",
       ]);
   }
   // Greenhouse
-  else if (host.includes('greenhouse.io')) {
-    title = title || readText(['.app-title', 'h1.heading', 'h1']);
+  else if (host.includes("greenhouse.io")) {
+    title = title || readText([".app-title", "h1.heading", "h1"]);
     company =
       company ||
-      readText(['.company-name', 'meta[property="og:site_name"]']) ||
-      document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ||
-      '';
+      readText([".company-name", 'meta[property="og:site_name"]']) ||
+      document
+        .querySelector('meta[property="og:site_name"]')
+        ?.getAttribute("content") ||
+      "";
   }
   // Lever
-  else if (host.includes('lever.co')) {
-    title = title || readText(['.posting-headline h2', 'h1']);
+  else if (host.includes("lever.co")) {
+    title = title || readText([".posting-headline h2", "h1"]);
     company =
       company ||
-      document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ||
-      window.location.pathname.split('/').filter(Boolean)[0] ||
-      '';
+      document
+        .querySelector('meta[property="og:site_name"]')
+        ?.getAttribute("content") ||
+      window.location.pathname.split("/").filter(Boolean)[0] ||
+      "";
   }
   // Ashby
-  else if (host.includes('ashbyhq.com')) {
-    title = title || readText(['h1[class*="title"]', 'h1']);
+  else if (host.includes("ashbyhq.com")) {
+    title = title || readText(['h1[class*="title"]', "h1"]);
     company =
       company ||
-      document.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ||
-      window.location.pathname.split('/').filter(Boolean)[0] ||
-      '';
+      document
+        .querySelector('meta[property="og:site_name"]')
+        ?.getAttribute("content") ||
+      window.location.pathname.split("/").filter(Boolean)[0] ||
+      "";
   }
 
   // Generic fallbacks if site-specific selectors didn't match
   if (!title) {
     const rawDocTitle = document.title
-      .replace(/\s*\|\s*(LinkedIn|Wellfound|Greenhouse|Lever|Ashby|Workable|Indeed|Glassdoor).*$/i, '')
-      .replace(/\s*-\s*(LinkedIn|Wellfound|Greenhouse|Lever|Ashby|Workable|Indeed|Glassdoor).*$/i, '')
+      .replace(
+        /\s*\|\s*(LinkedIn|Wellfound|Greenhouse|Lever|Ashby|Workable|Indeed|Glassdoor).*$/i,
+        "",
+      )
+      .replace(
+        /\s*-\s*(LinkedIn|Wellfound|Greenhouse|Lever|Ashby|Workable|Indeed|Glassdoor).*$/i,
+        "",
+      )
       .trim();
 
     const atMatch = rawDocTitle.match(/^(.+?)\s+at\s+(.+)$/i);
@@ -228,23 +247,32 @@ function extractJobData(): ExtractedJobData {
   if (!company) {
     const ogSite = document
       .querySelector('meta[property="og:site_name"]')
-      ?.getAttribute('content')
+      ?.getAttribute("content")
       ?.trim();
-    if (ogSite && !['LinkedIn', 'Wellfound', 'Greenhouse', 'Lever', 'Ashby'].includes(ogSite)) {
+    if (
+      ogSite &&
+      !["LinkedIn", "Wellfound", "Greenhouse", "Lever", "Ashby"].includes(
+        ogSite,
+      )
+    ) {
       company = ogSite;
     } else {
-      const rootDomain = host.replace(/^www\./, '').split('.')[0] || 'Company';
+      const rootDomain = host.replace(/^www\./, "").split(".")[0] || "Company";
       company = rootDomain.charAt(0).toUpperCase() + rootDomain.slice(1);
     }
   }
 
   // Capture any highlighted text on the page as a quote snippet
-  const selectedText = window.getSelection()?.toString().replace(/\s+/g, ' ').trim();
+  const selectedText = window
+    .getSelection()
+    ?.toString()
+    .replace(/\s+/g, " ")
+    .trim();
   const snippet = selectedText ? selectedText.slice(0, 420) : undefined;
 
   return {
-    title: title || 'Untitled Role',
-    company: company || 'Unknown Company',
+    title: title || "Untitled Role",
+    company: company || "Unknown Company",
     url: currentUrl,
     salary: salary || undefined,
     snippet,
@@ -260,14 +288,16 @@ async function getStoredJobs(): Promise<{
 }> {
   const all = await chrome.storage.local.get(null);
   const detectedKey =
-    CANDIDATE_STORAGE_KEYS.find((k) => Array.isArray(all[k])) || 'applications';
+    CANDIDATE_STORAGE_KEYS.find((k) => Array.isArray(all[k])) || "applications";
   const jobs: StoredJobApplication[] = Array.isArray(all[detectedKey])
     ? (all[detectedKey] as StoredJobApplication[])
     : [];
   return { storageKey: detectedKey, jobs };
 }
 
-async function findExistingJobForCurrentUrl(): Promise<StoredJobApplication | undefined> {
+async function findExistingJobForCurrentUrl(): Promise<
+  StoredJobApplication | undefined
+> {
   const { jobs } = await getStoredJobs();
   const target = normalizeJobUrl(window.location.href);
   return jobs.find((j) => normalizeJobUrl(j.url) === target);
@@ -292,13 +322,17 @@ async function saveCurrentPageJob(): Promise<{
     company: extracted.company,
     url: extracted.url,
     salary: extracted.salary,
-    status: 'Saved',
+    status: "wishlist",
     dateAdded: today,
     updatedAt: today,
-    notes: 'Saved via page floating pill.',
+    notes: "Saved via page floating pill.",
     snippet: extracted.snippet,
     checklist: [
-      { id: `chk-${Date.now()}-1`, text: 'Tailor resume & submit application', done: false },
+      {
+        id: `chk-${Date.now()}-1`,
+        text: "Tailor resume & submit application",
+        done: false,
+      },
     ],
   };
 
@@ -321,14 +355,14 @@ class FloatingPillController {
     if (document.getElementById(HOST_ELEMENT_ID)) return;
     if (!document.body) return;
 
-    const host = document.createElement('div');
+    const host = document.createElement("div");
     host.id = HOST_ELEMENT_ID;
     host.style.cssText =
-      'position: fixed; bottom: 20px; right: 20px; z-index: 2147483647; pointer-events: auto;';
+      "position: fixed; bottom: 20px; right: 20px; z-index: 2147483647; pointer-events: auto;";
 
-    const shadow = host.attachShadow({ mode: 'open' });
+    const shadow = host.attachShadow({ mode: "open" });
 
-    const style = document.createElement('style');
+    const style = document.createElement("style");
     style.textContent = `
       :host {
         all: initial;
@@ -415,17 +449,17 @@ class FloatingPillController {
       }
     `;
 
-    const wrap = document.createElement('div');
-    wrap.className = 'jt-pill-wrap';
+    const wrap = document.createElement("div");
+    wrap.className = "jt-pill-wrap";
 
-    const mainBtn = document.createElement('button');
-    mainBtn.type = 'button';
-    mainBtn.className = 'jt-pill-main';
-    mainBtn.setAttribute('aria-label', 'Save job to Job Tracker');
+    const mainBtn = document.createElement("button");
+    mainBtn.type = "button";
+    mainBtn.className = "jt-pill-main";
+    mainBtn.setAttribute("aria-label", "Save job to Job Tracker");
 
     // 16x16 Concept B Icon SVG
-    const iconWrap = document.createElement('span');
-    iconWrap.className = 'jt-pill-icon';
+    const iconWrap = document.createElement("span");
+    iconWrap.className = "jt-pill-icon";
     iconWrap.innerHTML = `
       <svg width="16" height="16" viewBox="0 0 128 128" aria-hidden="true">
         <rect x="4" y="4" width="120" height="120" rx="26" fill="#232B32" />
@@ -444,41 +478,41 @@ class FloatingPillController {
       </svg>
     `;
 
-    const labelSpan = document.createElement('span');
-    labelSpan.className = 'jt-pill-label';
-    labelSpan.textContent = 'Save to Job Tracker';
+    const labelSpan = document.createElement("span");
+    labelSpan.className = "jt-pill-label";
+    labelSpan.textContent = "Save to Job Tracker";
 
     mainBtn.appendChild(iconWrap);
     mainBtn.appendChild(labelSpan);
 
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'jt-pill-close';
-    closeBtn.title = 'Hide pill on this page';
-    closeBtn.setAttribute('aria-label', 'Hide Job Tracker pill');
-    closeBtn.textContent = '×';
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "jt-pill-close";
+    closeBtn.title = "Hide pill on this page";
+    closeBtn.setAttribute("aria-label", "Hide Job Tracker pill");
+    closeBtn.textContent = "×";
 
-    mainBtn.addEventListener('click', async () => {
+    mainBtn.addEventListener("click", async () => {
       if (this.isSaved) {
         const existing = await findExistingJobForCurrentUrl();
         chrome.runtime.sendMessage({
-          type: 'OPEN_OPTIONS_DASHBOARD',
+          type: "OPEN_OPTIONS_DASHBOARD",
           jobId: existing?.id,
         });
         return;
       }
 
-      labelSpan.textContent = 'Saving...';
+      labelSpan.textContent = "Saving...";
       try {
         await saveCurrentPageJob();
         await this.refreshState();
       } catch (err) {
-        console.error('[JobTracker Content] Failed to save job:', err);
-        labelSpan.textContent = 'Save to Job Tracker';
+        console.error("[JobTracker Content] Failed to save job:", err);
+        labelSpan.textContent = "Save to Job Tracker";
       }
     });
 
-    closeBtn.addEventListener('click', (e) => {
+    closeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.dismissedForSession = true;
       host.remove();
@@ -499,23 +533,23 @@ class FloatingPillController {
 
   public async refreshState(): Promise<void> {
     if (!this.host || !this.labelSpan || !this.pillBtn) return;
-    const wrap = this.host.shadowRoot?.querySelector('.jt-pill-wrap');
+    const wrap = this.host.shadowRoot?.querySelector(".jt-pill-wrap");
     const existing = await findExistingJobForCurrentUrl();
 
     this.isSaved = Boolean(existing);
     if (wrap) {
-      wrap.classList.toggle('is-saved', this.isSaved);
+      wrap.classList.toggle("is-saved", this.isSaved);
     }
 
     if (existing) {
       this.labelSpan.textContent = `Saved (${existing.status}) ✓`;
       this.pillBtn.setAttribute(
-        'aria-label',
-        `Saved in Job Tracker as ${existing.status}. Click to open dashboard.`
+        "aria-label",
+        `Saved in Job Tracker as ${existing.status}. Click to open dashboard.`,
       );
     } else {
-      this.labelSpan.textContent = 'Save to Job Tracker';
-      this.pillBtn.setAttribute('aria-label', 'Save job to Job Tracker');
+      this.labelSpan.textContent = "Save to Job Tracker";
+      this.pillBtn.setAttribute("aria-label", "Save job to Job Tracker");
     }
   }
 }
@@ -530,8 +564,10 @@ function initContentScript(): void {
 
   // Sync pill badge if jobs are added/updated from Popup or Options page
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local') return;
-    const hasJobChange = CANDIDATE_STORAGE_KEYS.some((key) => Boolean(changes[key]));
+    if (areaName !== "local") return;
+    const hasJobChange = CANDIDATE_STORAGE_KEYS.some((key) =>
+      Boolean(changes[key]),
+    );
     if (hasJobChange) {
       void pillController.refreshState();
     }
@@ -547,8 +583,8 @@ function initContentScript(): void {
     }
   };
 
-  window.addEventListener('popstate', checkUrlChange);
-  window.addEventListener('hashchange', checkUrlChange);
+  window.addEventListener("popstate", checkUrlChange);
+  window.addEventListener("hashchange", checkUrlChange);
 
   const observer = new MutationObserver(() => {
     checkUrlChange();
@@ -559,14 +595,14 @@ function initContentScript(): void {
 
   // Respond to Popup & Background messages
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!message || typeof message.type !== 'string') return;
+    if (!message || typeof message.type !== "string") return;
 
-    if (message.type === 'EXTRACT_JOB_DATA') {
+    if (message.type === "EXTRACT_JOB_DATA") {
       sendResponse(extractJobData());
       return true;
     }
 
-    if (message.type === 'SAVE_CURRENT_JOB') {
+    if (message.type === "SAVE_CURRENT_JOB") {
       saveCurrentPageJob()
         .then((result) => {
           void pillController.refreshState();
@@ -580,8 +616,8 @@ function initContentScript(): void {
   });
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initContentScript);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initContentScript);
 } else {
   initContentScript();
 }

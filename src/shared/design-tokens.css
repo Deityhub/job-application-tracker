@@ -84,8 +84,10 @@ Supports light, dark, and system themes via
   --shadow-lg: 0 16px 36px rgba(15, 23, 42, 0.12);
 
   /* 8. Typography Scale */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   --text-2xs: 10.5px;
   --text-xs: 11.5px;
@@ -251,8 +253,6 @@ Dark Theme Overrides (Explicit [data-theme="dark"] or System Preference)
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.36);
     --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
     --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.55);
-
-
   }
 }
 
