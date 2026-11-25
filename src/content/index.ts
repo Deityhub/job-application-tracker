@@ -10,6 +10,8 @@ interface ExtractedJobData {
   company: string;
   url: string;
   salary?: string;
+  location?: string;
+  source?: string;
   snippet?: string;
 }
 
@@ -30,7 +32,7 @@ interface StoredJobApplication {
   updatedAt?: string;
   notes?: string;
   snippet?: string;
-  checklist?: Array<{ id: string; text: string; done: boolean }>;
+  checklist?: Array<{ id: string; jobId: string; text: string; done: boolean }>;
   timeline?: TimelineEvent[];
 }
 
@@ -126,7 +128,26 @@ function extractFromJsonLd(): Partial<ExtractedJobData> {
             }
           }
 
-          return { title, company, salary };
+          // Extract location from JSON-LD
+          let location = "";
+          const jobLocation = item.jobLocation;
+          if (jobLocation) {
+            if (typeof jobLocation === "string") {
+              location = jobLocation.trim();
+            } else if (jobLocation.address) {
+              const addr = jobLocation.address;
+              const parts = [
+                addr.addressLocality,
+                addr.addressRegion,
+                addr.addressCountry,
+              ].filter(Boolean);
+              location = parts.join(", ");
+            } else if (jobLocation.name) {
+              location = jobLocation.name.trim();
+            }
+          }
+
+          return { title, company, salary, location };
         }
       }
     } catch {
@@ -145,6 +166,21 @@ function extractJobData(): ExtractedJobData {
   let title = ld.title || "";
   let company = ld.company || "";
   let salary = ld.salary || "";
+  let location = ld.location || "";
+  let source = "manual";
+
+  // Determine source from host
+  if (host.includes("linkedin.com")) source = "linkedin";
+  else if (host.includes("indeed.com")) source = "indeed";
+  else if (host.includes("glassdoor.com")) source = "glassdoor";
+  else if (host.includes("wellfound.com")) source = "wellfound";
+  else if (host.includes("lever.co")) source = "lever";
+  else if (host.includes("greenhouse.io")) source = "greenhouse";
+  else if (host.includes("ashbyhq.com") || host.includes("ashby"))
+    source = "other";
+  else if (host.includes("workday.com") || host.includes("myworkdayjobs.com"))
+    source = "workday";
+  else if (host.includes("company")) source = "company-site";
 
   // Wellfound (AngelList Talent)
   if (host.includes("wellfound.com")) {
@@ -158,6 +194,13 @@ function extractJobData(): ExtractedJobData {
       ]);
     salary =
       salary || readText(['[data-test="JobSalary"]', 'span[class*="salary"]']);
+    location =
+      location ||
+      readText([
+        '[data-test="JobLocation"]',
+        'span[class*="location"]',
+        '[data-test="JobRemoteType"]',
+      ]);
   }
   // LinkedIn Jobs
   else if (host.includes("linkedin.com")) {
@@ -183,6 +226,14 @@ function extractJobData(): ExtractedJobData {
         ".job-details-jobs-unified-top-card__job-insight--highlight span",
         ".salary-main-rail__data-body",
       ]);
+    location =
+      location ||
+      readText([
+        ".job-details-jobs-unified-top-card__job-insight--highlight:has(span:contains('location')) span",
+        ".jobs-unified-top-card__job-insight:first-child span",
+        ".job-details-jobs-unified-top-card__bullet",
+        "[data-test-job-location]",
+      ]);
   }
   // Greenhouse
   else if (host.includes("greenhouse.io")) {
@@ -194,6 +245,14 @@ function extractJobData(): ExtractedJobData {
         .querySelector('meta[property="og:site_name"]')
         ?.getAttribute("content") ||
       "";
+    location =
+      location ||
+      readText([
+        ".location",
+        ".job-location",
+        '[data-test="job-location"]',
+        ".app-body .location",
+      ]);
   }
   // Lever
   else if (host.includes("lever.co")) {
@@ -205,6 +264,14 @@ function extractJobData(): ExtractedJobData {
         ?.getAttribute("content") ||
       window.location.pathname.split("/").filter(Boolean)[0] ||
       "";
+    location =
+      location ||
+      readText([
+        ".posting-headline .location",
+        ".posting-categories .location",
+        ".sort-by-location",
+        "[data-qa='location']",
+      ]);
   }
   // Ashby
   else if (host.includes("ashbyhq.com")) {
@@ -216,6 +283,79 @@ function extractJobData(): ExtractedJobData {
         ?.getAttribute("content") ||
       window.location.pathname.split("/").filter(Boolean)[0] ||
       "";
+    location =
+      location ||
+      readText([
+        '[class*="location"]',
+        '[data-test="job-location"]',
+        ".job-detail-location",
+      ]);
+  }
+  // Indeed
+  else if (host.includes("indeed.com")) {
+    title =
+      title ||
+      readText([
+        "h1[data-testid='jobsearch-JobInfoHeader-title']",
+        "h1.jobsearch-JobInfoHeader-title",
+        "h1",
+      ]);
+    company =
+      company ||
+      readText([
+        "[data-testid='jobsearch-CompanyName']",
+        ".jobsearch-CompanyName",
+        ".companyName",
+      ]);
+    salary =
+      salary ||
+      readText([
+        "[data-testid='jobsearch-JobInfoHeader-salary']",
+        ".jobsearch-JobInfoHeader-salary",
+        ".salary-snippet",
+      ]);
+    location =
+      location ||
+      readText([
+        "[data-testid='jobsearch-JobInfoHeader-location']",
+        ".jobsearch-JobInfoHeader-location",
+        ".job-location",
+      ]);
+  }
+  // Glassdoor
+  else if (host.includes("glassdoor.com")) {
+    title =
+      title || readText(["h1[data-test='job-title']", ".job-title", "h1"]);
+    company =
+      company ||
+      readText([
+        "[data-test='employer-name']",
+        ".employer-name",
+        ".company-name",
+      ]);
+    salary =
+      salary || readText(["[data-test='salary-estimate']", ".salary-estimate"]);
+    location =
+      location ||
+      readText(["[data-test='job-location']", ".job-location", ".location"]);
+  }
+  // Workday
+  else if (host.includes("workday.com") || host.includes("myworkdayjobs.com")) {
+    title =
+      title || readText(["h1[data-automation-id='jobPostingHeader']", "h1"]);
+    company =
+      company ||
+      readText([
+        "[data-automation-id='jobPostingCompanyName']",
+        ".jobPostingCompanyName",
+      ]);
+    location =
+      location ||
+      readText([
+        "[data-automation-id='jobPostingLocation']",
+        ".jobPostingLocation",
+        "[data-automation-id='locations']",
+      ]);
   }
 
   // Generic fallbacks if site-specific selectors didn't match
@@ -275,6 +415,8 @@ function extractJobData(): ExtractedJobData {
     company: company || "Unknown Company",
     url: currentUrl,
     salary: salary || undefined,
+    location: location || undefined,
+    source,
     snippet,
   };
 }
@@ -316,8 +458,9 @@ async function saveCurrentPageJob(): Promise<{
   const { storageKey, jobs } = await getStoredJobs();
   const today = new Date().toISOString().slice(0, 10);
 
+  const jobId = `job-${Date.now()}`;
   const newJob: StoredJobApplication = {
-    id: `job-${Date.now()}`,
+    id: jobId,
     title: extracted.title,
     company: extracted.company,
     url: extracted.url,
@@ -330,6 +473,7 @@ async function saveCurrentPageJob(): Promise<{
     checklist: [
       {
         id: `chk-${Date.now()}-1`,
+        jobId,
         text: "Tailor resume & submit application",
         done: false,
       },

@@ -14,16 +14,44 @@ import React, {
 import { createRoot } from "react-dom/client";
 import {
   STATUS_CONFIG,
+  SOURCE_CONFIG,
   type JobApplication,
   type JobStatus,
+  type JobSource,
 } from "@shared/types";
 import type { Reminder } from "@shared/storage";
+import { formatDate, formatDateTime } from "@shared/utils";
 import "./styles.css";
+
+/* ==========================================================================
+   Theme Initialization (runs before React mounts to prevent flicker)
+   ========================================================================== */
+type ThemeMode = "light" | "dark" | "system";
+
+function resolveStoredTheme(): ThemeMode {
+  const stored = sessionStorage.getItem("jt-theme");
+  if (stored === "light" || stored === "dark" || stored === "system") {
+    return stored;
+  }
+  return "light";
+}
+
+function applyStoredTheme(): void {
+  chrome.storage.local.get(["theme", "jt_theme"], (result) => {
+    let theme: ThemeMode = (result.theme || result.jt_theme || "light") as ThemeMode;
+    if (theme === "system") {
+      theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    document.documentElement.setAttribute("data-theme", theme);
+    sessionStorage.setItem("jt-theme", theme);
+  });
+}
+
+applyStoredTheme();
 
 /* ==========================================================================
    Type Aliases & Constants (UI-specific, not data shape)
    ========================================================================== */
-type ThemeMode = "light" | "dark" | "system";
 type PopupTab = "capture" | "recent";
 
 const PIPELINE_STAGES: JobStatus[] = [
@@ -126,6 +154,13 @@ function formatTodayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** ISO datetime string (YYYY-MM-DDTHH:mm) for datetime-local inputs, in local time. */
+function formatNowISO(): string {
+  const now = new Date();
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 /* ==========================================================================
    Concept B Brand Mark SVG
    ========================================================================== */
@@ -162,15 +197,34 @@ const PopupApp: React.FC = () => {
   const [jobs, setJobs] = useState<JobApplication[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [newReminderText, setNewReminderText] = useState("");
-  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [theme, setTheme] = useState<ThemeMode>(resolveStoredTheme());
 
   // Capture form state
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [salary, setSalary] = useState("");
+  const [location, setLocation] = useState("");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
+  const [contactPerson, setContactPerson] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [followUpDate, setFollowUpDate] = useState("");
+  const [source, setSource] = useState<JobSource>("manual");
+  const [tags, setTags] = useState<string[]>([]);
+  const [newTag, setNewTag] = useState("");
   const [duplicateNotes, setDuplicateNotes] = useState("");
+
+  // Duplicate view editable fields state
+  const [dupLocation, setDupLocation] = useState("");
+  const [dupContactPerson, setDupContactPerson] = useState("");
+  const [dupContactEmail, setDupContactEmail] = useState("");
+  const [dupFollowUpDate, setDupFollowUpDate] = useState("");
+  const [dupTags, setDupTags] = useState<string[]>([]);
+  const [dupSource, setDupSource] = useState<JobSource>("manual");
+  const [dupSalary, setDupSalary] = useState("");
+  const [newDupTag, setNewDupTag] = useState("");
+  const [newDupCheckText, setNewDupCheckText] = useState("");
+  const [newReminderDate, setNewReminderDate] = useState("");
 
   // Non-blocking toast state
   const [toast, setToast] = useState<string | null>(null);
@@ -246,6 +300,8 @@ const PopupApp: React.FC = () => {
                 if (extracted.title) setTitle(extracted.title);
                 if (extracted.company) setCompany(extracted.company);
                 if (extracted.salary) setSalary(extracted.salary);
+                if (extracted.location) setLocation(extracted.location);
+                if (extracted.source) setSource(extracted.source as JobSource);
               }
             } catch {
               // Content script not active on this host; fallback tab metadata is already populated
@@ -265,10 +321,14 @@ const PopupApp: React.FC = () => {
       areaName: string,
     ) => {
       if (areaName !== "local") return;
-      if (changes.theme?.newValue)
+      if (changes.theme?.newValue) {
         setTheme(changes.theme.newValue as ThemeMode);
-      if (changes.jt_theme?.newValue)
+        sessionStorage.setItem("jt-theme", changes.theme.newValue as string);
+      }
+      if (changes.jt_theme?.newValue) {
         setTheme(changes.jt_theme.newValue as ThemeMode);
+        sessionStorage.setItem("jt-theme", changes.jt_theme.newValue as string);
+      }
       if (changes.reminders?.newValue) {
         setReminders(changes.reminders.newValue as Reminder[]);
       }
@@ -293,7 +353,34 @@ const PopupApp: React.FC = () => {
 
   useEffect(() => {
     if (existingJob) {
+      // Prefill duplicate view from existing job
       setDuplicateNotes(existingJob.notes || "");
+      setDupLocation(existingJob.location || "");
+      setDupContactPerson(existingJob.contactPerson || "");
+      setDupContactEmail(existingJob.contactEmail || "");
+      setDupFollowUpDate(existingJob.followUpDate || "");
+      setDupTags(existingJob.tags || []);
+      setDupSource(existingJob.source || "manual");
+      setDupSalary(existingJob.salaryRange || "");
+
+      // Reset capture-form-only fields when viewing an existing job
+      setLocation("");
+      setContactPerson("");
+      setContactEmail("");
+      setFollowUpDate("");
+      setSource("manual");
+      setTags([]);
+      setNewTag("");
+    } else {
+      // Reset duplicate view when no existing job (new capture)
+      setDuplicateNotes("");
+      setDupLocation("");
+      setDupContactPerson("");
+      setDupContactEmail("");
+      setDupFollowUpDate("");
+      setDupTags([]);
+      setDupSource("manual");
+      setDupSalary("");
     }
   }, [existingJob]);
 
@@ -310,27 +397,42 @@ const PopupApp: React.FC = () => {
   // Save a brand-new job application
   const handleSaveNewJob = async (
     e: React.FormEvent,
-    status: JobStatus = "applied"
+    status: JobStatus = "applied",
   ) => {
     e.preventDefault();
     if (!title.trim() || !company.trim() || !url.trim()) return;
 
     const now = formatTodayISO();
+    const jobId = `job-${Date.now()}`;
     const newEntry: JobApplication = {
-      id: `job-${Date.now()}`,
+      id: jobId,
       company: company.trim(),
       position: title.trim(),
+      location: location.trim() || undefined,
       url: url.trim(),
+      source: source === "manual" ? undefined : source,
       salaryRange: salary.trim() || undefined,
       status: status,
       appliedDate: now,
       updatedDate: now,
       notes: notes.trim() || undefined,
+      contactPerson: contactPerson.trim() || undefined,
+      contactEmail: contactEmail.trim() || undefined,
+      followUpDate: followUpDate || undefined,
+      tags: tags.length > 0 ? [...tags] : undefined,
       checklist: [
         {
           id: `chk-${Date.now()}-1`,
+          jobId,
           text: "Tailor resume & submit application",
           done: false,
+        },
+      ],
+      timeline: [
+        {
+          id: `tl-${Date.now()}-1`,
+          label: "Added to Job Tracker",
+          date: now,
         },
       ],
     };
@@ -355,14 +457,93 @@ const PopupApp: React.FC = () => {
     const now = formatTodayISO();
     const updated = jobs.map((j) =>
       j.id === existingJob.id
-        ? { ...j, notes: duplicateNotes.trim(), updatedDate: now }
+        ? {
+            ...j,
+            notes: duplicateNotes.trim(),
+            location: dupLocation.trim() || undefined,
+            contactPerson: dupContactPerson.trim() || undefined,
+            contactEmail: dupContactEmail.trim() || undefined,
+            followUpDate: dupFollowUpDate || undefined,
+            tags: dupTags,
+            source: dupSource,
+            salaryRange: dupSalary.trim() || undefined,
+            updatedDate: now,
+          }
         : j,
     );
     await persistJobs(updated);
-    showToast("Notes updated");
+    showToast("Details updated");
   };
 
-  // Follow-up checklist handlers
+  // Tag management for duplicate view
+  const handleAddDupTag = (e: React.FormEvent) => {
+    e.preventDefault();
+    const tag = newDupTag.trim();
+    if (tag && !dupTags.includes(tag)) {
+      setDupTags((prev) => [...prev, tag]);
+      setNewDupTag("");
+    }
+  };
+
+  const handleRemoveDupTag = (tag: string) => {
+    setDupTags((prev) => prev.filter((t) => t !== tag));
+  };
+
+  // Checklist item management (bound to a job)
+  const handleToggleDupChecklistItem = async (itemId: string) => {
+    if (!existingJob) return;
+    const now = formatTodayISO();
+    const updated = jobs.map((j) => {
+      if (j.id !== existingJob.id) return j;
+      const nextList = (j.checklist || []).map((item) =>
+        item.id === itemId ? { ...item, done: !item.done } : item,
+      );
+      return { ...j, checklist: nextList, updatedDate: now };
+    });
+    await persistJobs(updated);
+  };
+
+  const handleAddDupChecklistItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!existingJob) return;
+    const text = newDupCheckText.trim();
+    if (!text) return;
+    const now = formatTodayISO();
+    const newItem = {
+      id: `chk-${Date.now()}`,
+      jobId: existingJob.id,
+      text,
+      done: false,
+    };
+    const updated = jobs.map((j) => {
+      if (j.id !== existingJob.id) return j;
+      return {
+        ...j,
+        checklist: [...(j.checklist || []), newItem],
+        updatedDate: now,
+      };
+    });
+    setNewDupCheckText("");
+    await persistJobs(updated);
+    showToast("Checklist item added");
+  };
+
+  const handleRemoveDupChecklistItem = (itemId: string) => {
+    if (!existingJob) return;
+    const updated = jobs.map((j) => {
+      if (j.id !== existingJob.id) return j;
+      return {
+        ...j,
+        checklist: (j.checklist || []).filter((item) => item.id !== itemId),
+      };
+    });
+    // We don't persist here since we want to batch with other changes;
+    // but for remove we persist immediately
+    void chrome.storage.local.set({ jobApplications: updated });
+    void setJobs(updated);
+  };
+
+  // Reminder handlers (separate from checklist)
   const handleToggleReminder = async (id: string) => {
     const updated = reminders.map((r) =>
       r.id === id ? { ...r, dismissed: !r.dismissed } : r,
@@ -370,23 +551,34 @@ const PopupApp: React.FC = () => {
     await persistReminders(updated);
   };
 
+  const handleDeleteReminder = async (id: string) => {
+    const updated = reminders.filter((r) => r.id !== id);
+    await persistReminders(updated);
+    showToast("Reminder deleted");
+  };
+
   const handleAddReminder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!existingJob) {
+      showToast("Open a tracked job first to add a reminder");
+      return;
+    }
     const trimmed = newReminderText.trim();
     if (!trimmed) return;
-    const now = formatTodayISO();
+    const dateTime = newReminderDate || formatNowISO();
     const next: Reminder[] = [
       {
         id: `rem-${Date.now()}`,
-        jobId: existingJob?.id,
+        jobId: existingJob.id,
         type: "followup",
-        date: now,
+        date: dateTime,
         message: trimmed,
         dismissed: false,
       },
       ...reminders,
     ];
     setNewReminderText("");
+    setNewReminderDate("");
     await persistReminders(next);
     showToast("Reminder added");
   };
@@ -403,12 +595,16 @@ const PopupApp: React.FC = () => {
   const togglePopupTheme = async () => {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
     setTheme(next);
+    sessionStorage.setItem("jt-theme", next);
     await chrome.storage.local.set({ theme: next, jt_theme: next });
   };
 
   // Helper to get status label for display
   const statusLabel = (status: JobStatus): string => {
-    return STATUS_CONFIG[status]?.label || status.charAt(0).toUpperCase() + status.slice(1);
+    return (
+      STATUS_CONFIG[status]?.label ||
+      status.charAt(0).toUpperCase() + status.slice(1)
+    );
   };
 
   return (
@@ -478,7 +674,7 @@ const PopupApp: React.FC = () => {
                     Already Tracked
                   </span>
                   <span className="popup-duplicate-date">
-                    Saved {existingJob.appliedDate}
+                    Saved {formatDate(existingJob.appliedDate)}
                   </span>
                 </div>
 
@@ -488,9 +684,7 @@ const PopupApp: React.FC = () => {
                   </div>
                   <div className="popup-duplicate-company">
                     {existingJob.company}
-                    {existingJob.salaryRange
-                      ? ` · ${existingJob.salaryRange}`
-                      : ""}
+                    {dupSalary ? ` · ${dupSalary}` : ""}
                   </div>
                 </div>
 
@@ -513,6 +707,160 @@ const PopupApp: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Core Fields Grid */}
+                <div
+                  className="popup-edit-grid"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "8px",
+                  }}
+                >
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-dup-location">
+                      Location
+                    </label>
+                    <input
+                      id="jt-dup-location"
+                      className="jt-input"
+                      placeholder="City, Country / Remote"
+                      value={dupLocation}
+                      onChange={(e) => setDupLocation(e.target.value)}
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-dup-source">
+                      Source
+                    </label>
+                    <select
+                      id="jt-dup-source"
+                      className="jt-select"
+                      value={dupSource}
+                      onChange={(e) =>
+                        setDupSource(e.target.value as JobSource)
+                      }
+                    >
+                      {Object.entries(SOURCE_CONFIG).map(([key, config]) => (
+                        <option key={key} value={key}>
+                          {config.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-dup-salary">
+                      Salary
+                    </label>
+                    <input
+                      id="jt-dup-salary"
+                      className="jt-input"
+                      placeholder="€140k – €185k"
+                      value={dupSalary}
+                      onChange={(e) => setDupSalary(e.target.value)}
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-dup-followup">
+                      Follow-Up Date
+                    </label>
+                    <input
+                      id="jt-dup-followup"
+                      type="date"
+                      className="jt-input"
+                      value={dupFollowUpDate}
+                      onChange={(e) => setDupFollowUpDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-dup-contact-person">
+                      Contact Person
+                    </label>
+                    <input
+                      id="jt-dup-contact-person"
+                      className="jt-input"
+                      placeholder="Recruiter / Hiring Manager"
+                      value={dupContactPerson}
+                      onChange={(e) => setDupContactPerson(e.target.value)}
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-dup-contact-email">
+                      Contact Email
+                    </label>
+                    <input
+                      id="jt-dup-contact-email"
+                      type="email"
+                      className="jt-input"
+                      placeholder="recruiter@company.com"
+                      value={dupContactEmail}
+                      onChange={(e) => setDupContactEmail(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Tags */}
+                <div className="jt-field">
+                  <span className="jt-label">Tags</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "4px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    {dupTags.map((tag) => (
+                      <span
+                        key={tag}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "2px 8px",
+                          borderRadius: "var(--radius-pill)",
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent-text)",
+                          fontSize: "var(--text-xs)",
+                        }}
+                      >
+                        {tag}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDupTag(tag)}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            cursor: "pointer",
+                            color: "inherit",
+                            padding: 0,
+                            lineHeight: 1,
+                            fontSize: "10px",
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={handleAddDupTag}
+                    style={{ display: "flex", gap: "6px" }}
+                  >
+                    <input
+                      name="newTag"
+                      type="text"
+                      className="jt-input"
+                      placeholder="+ Add tag"
+                      value={newDupTag}
+                      onChange={(e) => setNewDupTag(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button type="submit" className="jt-btn jt-btn--sm">
+                      Add
+                    </button>
+                  </form>
+                </div>
+
                 <div className="jt-field">
                   <label className="jt-label" htmlFor="jt-dup-notes">
                     <span>Quick Notes</span>
@@ -529,6 +877,79 @@ const PopupApp: React.FC = () => {
                   />
                 </div>
 
+                {/* Checklist */}
+                <div className="jt-field">
+                  <span className="jt-label">Checklist</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "4px",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    {(existingJob.checklist || []).map((item) => (
+                      <label
+                        key={item.id}
+                        className={`jt-checklist-item ${item.done ? "is-done" : ""}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.done}
+                          onChange={() => handleToggleDupChecklistItem(item.id)}
+                        />
+                        <span
+                          style={{
+                            textDecoration: item.done ? "line-through" : "none",
+                            color: item.done
+                              ? "var(--text-muted)"
+                              : "var(--text-primary)",
+                            flex: 1,
+                          }}
+                        >
+                          {item.text}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDupChecklistItem(item.id)}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            cursor: "pointer",
+                            color: "var(--color-danger-fg)",
+                            padding: 0,
+                            fontSize: "12px",
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </label>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={handleAddDupChecklistItem}
+                    style={{ display: "flex", gap: "6px" }}
+                  >
+                    <input
+                      name="newCheck"
+                      type="text"
+                      className="jt-input"
+                      placeholder="+ Add checklist item..."
+                      value={newDupCheckText}
+                      onChange={(e) => setNewDupCheckText(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button type="submit" className="jt-btn jt-btn--sm">
+                      Add
+                    </button>
+                  </form>
+                </div>
+
                 <div className="popup-duplicate-actions">
                   <button
                     type="button"
@@ -536,14 +957,14 @@ const PopupApp: React.FC = () => {
                     style={{ flex: 1 }}
                     onClick={() => openOptionsDashboard(existingJob.id)}
                   >
-                    Open in Reader ↗
+                    Open in Dashboard ↗
                   </button>
                   <button
                     type="button"
                     className="jt-btn jt-btn--sm"
                     onClick={handleSaveDuplicateNotes}
                   >
-                    Save Note
+                    Save All
                   </button>
                 </div>
               </section>
@@ -591,6 +1012,152 @@ const PopupApp: React.FC = () => {
                       value={salary}
                       onChange={(e) => setSalary(e.target.value)}
                     />
+                  </div>
+                </div>
+
+                <div className="jt-field-row">
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-cap-location">
+                      Location
+                    </label>
+                    <input
+                      id="jt-cap-location"
+                      className="jt-input"
+                      placeholder="e.g. Remote / Berlin"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-cap-source">
+                      Source
+                    </label>
+                    <select
+                      id="jt-cap-source"
+                      className="jt-select"
+                      value={source}
+                      onChange={(e) => setSource(e.target.value as JobSource)}
+                    >
+                      {Object.entries(SOURCE_CONFIG).map(([key, config]) => (
+                        <option key={key} value={key}>
+                          {config.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="jt-field-row">
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-cap-contact-person">
+                      Contact Person
+                    </label>
+                    <input
+                      id="jt-cap-contact-person"
+                      className="jt-input"
+                      placeholder="Recruiter / Hiring Manager"
+                      value={contactPerson}
+                      onChange={(e) => setContactPerson(e.target.value)}
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-cap-contact-email">
+                      Contact Email
+                    </label>
+                    <input
+                      id="jt-cap-contact-email"
+                      type="email"
+                      className="jt-input"
+                      placeholder="recruiter@company.com"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="jt-field-row">
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-cap-followup">
+                      Follow-Up Date
+                    </label>
+                    <input
+                      id="jt-cap-followup"
+                      type="date"
+                      className="jt-input"
+                      value={followUpDate}
+                      onChange={(e) => setFollowUpDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="jt-field">
+                  <span className="jt-label">Tags</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "4px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    {tags.map((tag) => (
+                      <span
+                        key={tag}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "2px 8px",
+                          borderRadius: "var(--radius-pill)",
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent-text)",
+                          fontSize: "var(--text-xs)",
+                        }}
+                      >
+                        {tag}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTags((prev) => prev.filter((t) => t !== tag));
+                          }}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            cursor: "pointer",
+                            color: "inherit",
+                            padding: 0,
+                            lineHeight: 1,
+                            fontSize: "10px",
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <input
+                      name="newTag"
+                      type="text"
+                      className="jt-input"
+                      placeholder="+ Add tag"
+                      value={newTag}
+                      onChange={(e) => setNewTag(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--sm"
+                      onClick={() => {
+                        const tag = newTag.trim();
+                        if (tag && !tags.includes(tag)) {
+                          setTags((prev) => [...prev, tag]);
+                          setNewTag("");
+                        }
+                      }}
+                    >
+                      Add
+                    </button>
                   </div>
                 </div>
 
@@ -681,7 +1248,7 @@ const PopupApp: React.FC = () => {
                       </div>
                       <div className="popup-recent-meta jt-truncate">
                         {job.company} ·{" "}
-                        <span className="jt-mono">{job.appliedDate}</span>
+                        <span className="jt-mono">{formatDate(job.appliedDate)}</span>
                       </div>
                     </div>
                   </div>
@@ -695,40 +1262,184 @@ const PopupApp: React.FC = () => {
           </section>
         )}
 
-        {/* Bottom Follow-Up Checklist */}
-        <section className="popup-reminders" aria-label="Follow-Up Checklist">
+        {/* Bottom Reminders (per job) */}
+        <section className="popup-reminders" aria-label="Reminders">
           <div className="popup-section-caption">
-            <span>Follow-up Checklist</span>
+            <span>Reminders</span>
             <span className="jt-mono">
               {reminders.filter((r) => !r.dismissed).length} open
             </span>
           </div>
 
-          {reminders.slice(0, 3).map((item) => (
-            <label
-              key={item.id}
-              className={`jt-checklist-item ${item.dismissed ? "is-done" : ""}`}
-            >
-              <input
-                type="checkbox"
-                checked={!item.dismissed}
-                onChange={() => handleToggleReminder(item.id)}
-              />
-              <span className="jt-truncate">{item.message}</span>
-            </label>
-          ))}
+          {/* Job context for reminders */}
+          {existingJob && (
+            <div style={{ padding: "4px 8px", marginBottom: "6px" }}>
+              <span
+                className="jt-mono"
+                style={{
+                  fontSize: "var(--text-xs)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                Reminders for {existingJob.company} — {existingJob.position}
+              </span>
+            </div>
+          )}
+
+          {existingJob
+            ? reminders
+                .filter((r) => r.jobId === existingJob.id)
+                .slice(0, 5)
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    className={`jt-reminder-item ${item.dismissed ? "is-dismissed" : ""}`}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "6px 8px",
+                      borderRadius: "var(--radius-md)",
+                      backgroundColor: item.dismissed
+                        ? "var(--bg-subtle)"
+                        : "var(--bg-surface)",
+                      border: "1px solid var(--border-subtle)",
+                      marginBottom: "4px",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={item.dismissed}
+                      onChange={() => handleToggleReminder(item.id)}
+                      style={{ marginTop: "2px" }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        className="jt-mono"
+                        style={{
+                          fontSize: "var(--text-xs)",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        {item.type === "interview" ? "Interview" : "Follow-up"}{" "}
+                        • {formatDateTime(item.date)}
+                      </div>
+                      <div
+                        className="jt-truncate"
+                        style={{
+                          textDecoration: item.dismissed
+                            ? "line-through"
+                            : "none",
+                          color: item.dismissed
+                            ? "var(--text-muted)"
+                            : "var(--text-primary)",
+                        }}
+                      >
+                        {item.message}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteReminder(item.id)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        cursor: "pointer",
+                        color: "var(--color-danger-fg)",
+                        padding: 0,
+                        fontSize: "12px",
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))
+            : reminders.slice(0, 5).map((item) => (
+                <div
+                  key={item.id}
+                  className={`jt-reminder-item ${item.dismissed ? "is-dismissed" : ""}`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "6px 8px",
+                    borderRadius: "var(--radius-md)",
+                    backgroundColor: item.dismissed
+                      ? "var(--bg-subtle)"
+                      : "var(--bg-surface)",
+                    border: "1px solid var(--border-subtle)",
+                    marginBottom: "4px",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.dismissed}
+                    onChange={() => handleToggleReminder(item.id)}
+                    style={{ marginTop: "2px" }}
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      className="jt-mono"
+                      style={{
+                        fontSize: "var(--text-xs)",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {item.type === "interview" ? "Interview" : "Follow-up"} •{" "}
+                      {formatDateTime(item.date)}
+                    </div>
+                    <div
+                      className="jt-truncate"
+                      style={{
+                        textDecoration: item.dismissed
+                          ? "line-through"
+                          : "none",
+                        color: item.dismissed
+                          ? "var(--text-muted)"
+                          : "var(--text-primary)",
+                      }}
+                    >
+                      {item.message}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReminder(item.id)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      color: "var(--color-danger-fg)",
+                      padding: 0,
+                      fontSize: "12px",
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
 
           <form className="popup-reminder-add" onSubmit={handleAddReminder}>
-            <input
-              type="text"
-              className="jt-input"
-              placeholder="+ Add quick follow-up task..."
-              value={newReminderText}
-              onChange={(e) => setNewReminderText(e.target.value)}
-            />
-            <button type="submit" className="jt-btn jt-btn--sm">
-              Add
-            </button>
+            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+              <input
+                type="text"
+                className="jt-input"
+                placeholder="+ Add reminder..."
+                value={newReminderText}
+                onChange={(e) => setNewReminderText(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              <input
+                type="datetime-local"
+                className="jt-input"
+                value={newReminderDate}
+                onChange={(e) => setNewReminderDate(e.target.value)}
+                style={{ maxWidth: "170px", flexShrink: 0 }}
+              />
+              <button type="submit" className="jt-btn jt-btn--sm">
+                Add
+              </button>
+            </div>
           </form>
         </section>
       </main>

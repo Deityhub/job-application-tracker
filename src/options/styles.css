@@ -646,3 +646,92 @@ body,
   flex-direction: column;
   gap: 8px;
 }
+
+/* ==========================================================================
+   Edit Mode Styles
+   ========================================================================== */
+.options-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.jt-interview-card,
+.jt-document-card {
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.jt-interview-card:hover,
+.jt-document-card:hover {
+  border-color: var(--border-strong);
+}
+
+.jt-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.jt-tag button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+  line-height: 1;
+  font-size: 10px;
+  opacity: 0.7;
+  transition: opacity var(--transition-fast);
+}
+
+.jt-tag button:hover {
+  opacity: 1;
+}
+
+/* Form field adjustments for edit mode */
+.options-reader .jt-field {
+  margin-bottom: 0;
+}
+
+.options-reader .jt-field > .jt-label {
+  margin-bottom: 4px;
+}
+
+/* Ensure select and input fields have consistent sizing in edit mode */
+.options-reader .jt-select,
+.options-reader .jt-input {
+  width: 100%;
+}
+
+/* Confirm bar styling */
+.jt-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background-color: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  color: var(--color-danger-fg);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 1180px) {
+  .options-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}

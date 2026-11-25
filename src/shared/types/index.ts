@@ -55,6 +55,7 @@ export interface TimelineEvent {
 
 export interface ChecklistItem {
   id: string;
+  jobId: string; // The job this checklist item belongs to
   text: string;
   done: boolean;
 }

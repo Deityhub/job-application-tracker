@@ -15,21 +15,60 @@ import { createRoot } from "react-dom/client";
 import {
   STATUS_CONFIG,
   STATUS_ORDER,
+  SOURCE_CONFIG,
+  DOCUMENT_TYPE_CONFIG,
   type JobApplication,
   type JobStatus,
+  type JobSource,
+  type InterviewEvent,
+  type JobDocument,
+  type DocumentType,
 } from "@shared/types";
 import "./styles.css";
+import { formatDate, formatDateTime } from "@shared/utils";
+
+/* ==========================================================================
+   Theme Initialization (runs before React mounts to prevent flicker)
+   ========================================================================== */
+type ThemeMode = "light" | "dark" | "system";
+
+function resolveStoredTheme(): ThemeMode {
+  const stored = sessionStorage.getItem("jt-theme");
+  if (stored === "light" || stored === "dark" || stored === "system") {
+    return stored;
+  }
+  return "light";
+}
+
+function applyStoredTheme(): void {
+  chrome.storage.local.get(["theme", "jt_theme"], (result) => {
+    let theme: ThemeMode = (result.theme || result.jt_theme || "light") as ThemeMode;
+    if (theme === "system") {
+      theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    document.documentElement.setAttribute("data-theme", theme);
+    sessionStorage.setItem("jt-theme", theme);
+  });
+}
+
+applyStoredTheme();
 
 /* ==========================================================================
    Type Aliases & Constants (UI-specific, not data shape)
    ========================================================================== */
-type ThemeMode = "light" | "dark" | "system";
 type SidebarSection = "all" | "interviews" | "snippets" | "settings";
 type LayoutMode = "table" | "board";
 type SortField = "company" | "position" | "status" | "appliedDate";
 
 function formatTodayISO(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** ISO datetime string (YYYY-MM-DDTHH:mm) for datetime-local inputs, in local time. */
+function formatNowISO(): string {
+  const now = new Date();
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 /* ==========================================================================
@@ -66,7 +105,7 @@ const BrandIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
    ========================================================================== */
 const OptionsApp: React.FC = () => {
   const [jobs, setJobs] = useState<JobApplication[]>([]);
-  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [theme, setTheme] = useState<ThemeMode>(resolveStoredTheme());
 
   // Navigation, Layout, Filtering & Sorting
   const [activeNav, setActiveNav] = useState<SidebarSection>("all");
@@ -93,6 +132,25 @@ const OptionsApp: React.FC = () => {
   // Kanban Drag-and-Drop State
   const [draggedJobId, setDraggedJobId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<JobStatus | null>(null);
+
+  // Reader Edit Mode State
+  const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const [editForm, setEditForm] = useState<Partial<JobApplication>>({});
+  const [editInterviews, setEditInterviews] = useState<InterviewEvent[]>([]);
+  const [editDocuments, setEditDocuments] = useState<JobDocument[]>([]);
+  const [editTags, setEditTags] = useState<string[]>([]);
+  const [editInterviewDraft, setEditInterviewDraft] = useState<
+    Partial<InterviewEvent>
+  >({});
+  const [editDocumentDraft, setEditDocumentDraft] = useState<
+    Partial<JobDocument>
+  >({});
+  const [editingInterviewId, setEditingInterviewId] = useState<string | null>(
+    null,
+  );
+  const [editingDocumentId, setEditingDocumentId] = useState<string | null>(
+    null,
+  );
 
   // Non-blocking Toast Banner
   const [toast, setToast] = useState<string | null>(null);
@@ -139,7 +197,8 @@ const OptionsApp: React.FC = () => {
           setTheme(storedTheme);
         }
 
-        // Open requested job from ?jobId=... or default to the first job
+        // Open requested job from ?jobId=... only. No job is auto-selected
+        // unless a jobId is present in the URL or the user manually selects one.
         const params = new URLSearchParams(window.location.search);
         const requestedId = params.get("jobId");
         if (
@@ -147,8 +206,6 @@ const OptionsApp: React.FC = () => {
           rawJobs.some((j: JobApplication) => j.id === requestedId)
         ) {
           setSelectedJobId(requestedId);
-        } else if (rawJobs.length > 0) {
-          setSelectedJobId((rawJobs[0] as JobApplication).id);
         }
       } catch (err) {
         console.error("[JobTracker Options] Failed to load storage:", err);
@@ -166,10 +223,14 @@ const OptionsApp: React.FC = () => {
       if (changes.jobApplications?.newValue) {
         setJobs(changes.jobApplications.newValue as JobApplication[]);
       }
-      if (changes.theme?.newValue)
+      if (changes.theme?.newValue) {
         setTheme(changes.theme.newValue as ThemeMode);
-      if (changes.jt_theme?.newValue)
+        sessionStorage.setItem("jt-theme", changes.theme.newValue as string);
+      }
+      if (changes.jt_theme?.newValue) {
         setTheme(changes.jt_theme.newValue as ThemeMode);
+        sessionStorage.setItem("jt-theme", changes.jt_theme.newValue as string);
+      }
     };
 
     chrome.storage.onChanged.addListener(handleStorageChange);
@@ -199,6 +260,37 @@ const OptionsApp: React.FC = () => {
       setReaderSnippet(selectedJob.snippet || "");
     }
   }, [selectedJob]);
+
+  // Sync edit form state when selected job changes or edit mode toggles
+  useEffect(() => {
+    if (selectedJob && isEditMode) {
+      setEditForm({
+        company: selectedJob.company,
+        position: selectedJob.position,
+        location: selectedJob.location,
+        url: selectedJob.url,
+        source: selectedJob.source,
+        appliedDate: selectedJob.appliedDate,
+        salaryRange: selectedJob.salaryRange,
+        contactPerson: selectedJob.contactPerson,
+        contactEmail: selectedJob.contactEmail,
+        followUpDate: selectedJob.followUpDate,
+        interviewDate: selectedJob.interviewDate,
+      });
+      setEditInterviews(selectedJob.interviews || []);
+      setEditDocuments(selectedJob.documents || []);
+      setEditTags(selectedJob.tags || []);
+    } else if (!isEditMode) {
+      setEditForm({});
+      setEditInterviews([]);
+      setEditDocuments([]);
+      setEditTags([]);
+      setEditingInterviewId(null);
+      setEditingDocumentId(null);
+      setEditInterviewDraft({});
+      setEditDocumentDraft({});
+    }
+  }, [selectedJob, isEditMode]);
 
   // Filtered & sorted jobs for Table & Board views
   const filteredJobs = useMemo(() => {
@@ -303,9 +395,11 @@ const OptionsApp: React.FC = () => {
     e.preventDefault();
     if (!newTitle.trim() || !newCompany.trim()) return;
 
+    const now = formatNowISO();
     const today = formatTodayISO();
+    const createdId = `job-${Date.now()}`;
     const created: JobApplication = {
-      id: `job-${Date.now()}`,
+      id: createdId,
       company: newCompany.trim(),
       position: newTitle.trim(),
       url: newUrl.trim() || "https://example.com",
@@ -317,6 +411,7 @@ const OptionsApp: React.FC = () => {
       checklist: [
         {
           id: `chk-${Date.now()}-1`,
+          jobId: createdId,
           text: "Tailor CV & submit application",
           done: false,
         },
@@ -325,7 +420,7 @@ const OptionsApp: React.FC = () => {
         {
           id: `tl-${Date.now()}-1`,
           label: "Added to Job Tracker",
-          date: today,
+          date: now,
         },
       ],
     };
@@ -341,6 +436,7 @@ const OptionsApp: React.FC = () => {
   };
 
   const handleStageChange = async (jobId: string, nextStatus: JobStatus) => {
+    const now = formatNowISO();
     const today = formatTodayISO();
     const updated = jobs.map((job) => {
       if (job.id !== jobId || job.status === nextStatus) return job;
@@ -348,7 +444,7 @@ const OptionsApp: React.FC = () => {
         {
           id: `tl-init-${job.id}`,
           label: "Saved to Job Tracker",
-          date: job.appliedDate || today,
+          date: job.appliedDate || now,
         },
       ];
       return {
@@ -359,7 +455,7 @@ const OptionsApp: React.FC = () => {
           {
             id: `tl-${Date.now()}`,
             label: `Moved to ${STATUS_CONFIG[nextStatus].label}`,
-            date: today,
+            date: now,
           },
           ...existingTimeline,
         ],
@@ -387,6 +483,186 @@ const OptionsApp: React.FC = () => {
     if (!silent) showToast("Details & notes saved");
   };
 
+  // ==========================================================================
+  // Edit Mode Handlers
+  // ==========================================================================
+  const handleToggleEditMode = () => {
+    setIsEditMode((prev) => !prev);
+  };
+
+  const handleEditFormChange = useCallback(
+    (field: string, value: string | JobSource | undefined) => {
+      setEditForm((prev) => ({ ...prev, [field]: value }));
+    },
+    [],
+  );
+
+  const handleSaveEditForm = async () => {
+    if (!selectedJob) return;
+    const today = formatTodayISO();
+    const updated = jobs.map((job) =>
+      job.id === selectedJob.id
+        ? {
+            ...job,
+            ...editForm,
+            interviews: editInterviews,
+            documents: editDocuments,
+            tags: editTags,
+            notes: readerNotes.trim(),
+            snippet: readerSnippet.trim() || undefined,
+            updatedDate: today,
+          }
+        : job,
+    );
+    await persistJobs(updated);
+    setIsEditMode(false);
+    showToast("All changes saved");
+  };
+
+  const handleCancelEditMode = () => {
+    setIsEditMode(false);
+  };
+
+  // Interview Management
+  const handleAddInterview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = editInterviewDraft.title;
+    const date = editInterviewDraft.date;
+    if (!title || !date) return;
+    const newInterview: InterviewEvent = {
+      id: `int-${Date.now()}`,
+      title,
+      date,
+      durationMinutes: editInterviewDraft.durationMinutes,
+      locationOrLink: editInterviewDraft.locationOrLink,
+      interviewer: editInterviewDraft.interviewer,
+      notes: editInterviewDraft.notes,
+    };
+    setEditInterviews((prev) => [...prev, newInterview]);
+    setEditInterviewDraft({});
+  };
+
+  const handleEditInterview = (interview: InterviewEvent) => {
+    setEditingInterviewId(interview.id);
+    setEditInterviewDraft({
+      title: interview.title,
+      date: interview.date,
+      durationMinutes: interview.durationMinutes,
+      locationOrLink: interview.locationOrLink,
+      interviewer: interview.interviewer,
+      notes: interview.notes,
+    });
+  };
+
+  const handleUpdateInterview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = editInterviewDraft.title;
+    const date = editInterviewDraft.date;
+    if (!editingInterviewId || !title || !date) return;
+    setEditInterviews((prev) =>
+      prev.map((int) =>
+        int.id === editingInterviewId
+          ? {
+              ...int,
+              title,
+              date,
+              durationMinutes: editInterviewDraft.durationMinutes,
+              locationOrLink: editInterviewDraft.locationOrLink,
+              interviewer: editInterviewDraft.interviewer,
+              notes: editInterviewDraft.notes,
+            }
+          : int,
+      ),
+    );
+    setEditingInterviewId(null);
+    setEditInterviewDraft({});
+  };
+
+  const handleCancelInterviewEdit = () => {
+    setEditingInterviewId(null);
+    setEditInterviewDraft({});
+  };
+
+  const handleDeleteInterview = (interviewId: string) => {
+    setEditInterviews((prev) => prev.filter((int) => int.id !== interviewId));
+  };
+
+  // Document Management
+  const handleAddDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const type = editDocumentDraft.type;
+    const label = editDocumentDraft.label;
+    if (!type || !label) return;
+    const newDocument: JobDocument = {
+      id: `doc-${Date.now()}`,
+      type,
+      label,
+      url: editDocumentDraft.url,
+      fileName: editDocumentDraft.fileName,
+      addedAt: formatTodayISO(),
+    };
+    setEditDocuments((prev) => [...prev, newDocument]);
+    setEditDocumentDraft({});
+  };
+
+  const handleEditDocument = (document: JobDocument) => {
+    setEditingDocumentId(document.id);
+    setEditDocumentDraft({
+      type: document.type,
+      label: document.label,
+      url: document.url,
+      fileName: document.fileName,
+    });
+  };
+
+  const handleUpdateDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const type = editDocumentDraft.type;
+    const label = editDocumentDraft.label;
+    if (!editingDocumentId || !type || !label) return;
+    setEditDocuments((prev) =>
+      prev.map((doc) =>
+        doc.id === editingDocumentId
+          ? {
+              ...doc,
+              type,
+              label,
+              url: editDocumentDraft.url,
+              fileName: editDocumentDraft.fileName,
+            }
+          : doc,
+      ),
+    );
+    setEditingDocumentId(null);
+    setEditDocumentDraft({});
+  };
+
+  const handleCancelDocumentEdit = () => {
+    setEditingDocumentId(null);
+    setEditDocumentDraft({});
+  };
+
+  const handleDeleteDocument = (documentId: string) => {
+    setEditDocuments((prev) => prev.filter((doc) => doc.id !== documentId));
+  };
+
+  // Tag Management
+  const handleAddTag = (e: React.FormEvent) => {
+    e.preventDefault();
+    const tagInput = e.currentTarget.querySelector(
+      'input[name="newTag"]',
+    ) as HTMLInputElement;
+    const tag = tagInput?.value.trim();
+    if (tag && !editTags.includes(tag)) {
+      setEditTags((prev) => [...prev, tag]);
+      tagInput.value = "";
+    }
+  };
+
+  const handleRemoveTag = (tag: string) => {
+    setEditTags((prev) => prev.filter((t) => t !== tag));
+  };
+
   const handleToggleChecklistItem = async (jobId: string, itemId: string) => {
     const updated = jobs.map((job) => {
       if (job.id !== jobId) return job;
@@ -403,6 +679,7 @@ const OptionsApp: React.FC = () => {
     if (!selectedJob || !newCheckText.trim()) return;
     const newItem = {
       id: `chk-${Date.now()}`,
+      jobId: selectedJob.id,
       text: newCheckText.trim(),
       done: false,
     };
@@ -428,6 +705,7 @@ const OptionsApp: React.FC = () => {
 
   const handleThemeChange = async (nextTheme: ThemeMode) => {
     setTheme(nextTheme);
+    sessionStorage.setItem("jt-theme", nextTheme);
     await chrome.storage.local.set({ theme: nextTheme, jt_theme: nextTheme });
     showToast(`Theme set to ${nextTheme}`);
   };
@@ -521,7 +799,10 @@ const OptionsApp: React.FC = () => {
   // Helper to get status label for display
   const statusLabel = (status: JobStatus): string => {
     // status of `All` is selected in the nav
-    return STATUS_CONFIG[status]?.label || status.charAt(0).toUpperCase() + status.slice(1);
+    return (
+      STATUS_CONFIG[status]?.label ||
+      status.charAt(0).toUpperCase() + status.slice(1)
+    );
   };
 
   return (
@@ -880,7 +1161,7 @@ const OptionsApp: React.FC = () => {
                             color: "var(--text-muted)",
                           }}
                         >
-                          {job.appliedDate}
+                          {formatDate(job.appliedDate)}
                         </td>
                       </tr>
                     ))}
@@ -939,7 +1220,7 @@ const OptionsApp: React.FC = () => {
                           <div className="board-card-title">{job.position}</div>
                           <div className="board-card-meta">
                             <span>{job.salaryRange || "—"}</span>
-                            <span>{job.appliedDate}</span>
+                            <span>{formatDate(job.appliedDate)}</span>
                           </div>
                         </article>
                       ))}
@@ -1085,213 +1366,1820 @@ const OptionsApp: React.FC = () => {
         >
           <div className="reader-header">
             <div style={{ minWidth: 0 }}>
-              <div className="reader-company-eyebrow">
-                {selectedJob.company}
-              </div>
-              <h2 className="reader-role-title">{selectedJob.position}</h2>
+              {isEditMode ? (
+                <>
+                  <div className="jt-field" style={{ marginBottom: "8px" }}>
+                    <label className="jt-label" htmlFor="jt-edit-company">
+                      Company
+                    </label>
+                    <input
+                      id="jt-edit-company"
+                      className="jt-input"
+                      value={editForm.company || selectedJob.company}
+                      onChange={(e) =>
+                        handleEditFormChange("company", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field" style={{ marginBottom: "8px" }}>
+                    <label className="jt-label" htmlFor="jt-edit-position">
+                      Role Title
+                    </label>
+                    <input
+                      id="jt-edit-position"
+                      className="jt-input"
+                      value={editForm.position || selectedJob.position}
+                      onChange={(e) =>
+                        handleEditFormChange("position", e.target.value)
+                      }
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="reader-company-eyebrow">
+                    {selectedJob.company}
+                  </div>
+                  <h2 className="reader-role-title">{selectedJob.position}</h2>
+                </>
+              )}
               <div className="reader-links-row">
                 <a
-                  href={selectedJob.url}
+                  href={
+                    isEditMode
+                      ? editForm.url || selectedJob.url
+                      : selectedJob.url
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   Open original posting ↗
                 </a>
-                {selectedJob.salaryRange && (
+                {(isEditMode
+                  ? editForm.salaryRange
+                  : selectedJob.salaryRange) && (
                   <span
                     className="jt-mono"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    {selectedJob.salaryRange}
+                    {isEditMode
+                      ? editForm.salaryRange
+                      : selectedJob.salaryRange}
                   </span>
                 )}
               </div>
             </div>
 
-            <button
-              type="button"
-              className="jt-btn jt-btn--ghost jt-btn--icon"
-              title="Close reader (Esc)"
-              aria-label="Close details reader"
-              onClick={() => setSelectedJobId(null)}
-            >
-              ✕
-            </button>
-          </div>
-
-          {/* Pipeline Stage Selector */}
-          <div className="jt-field">
-            <label className="jt-label" htmlFor="jt-reader-stage">
-              Pipeline Stage
-            </label>
-            <select
-              id="jt-reader-stage"
-              className="jt-select"
-              value={selectedJob.status}
-              onChange={(e) =>
-                handleStageChange(selectedJob.id, e.target.value as JobStatus)
-              }
-            >
-              {STATUS_ORDER.map((stage) => (
-                <option key={stage} value={stage}>
-                  {statusLabel(stage)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Application Notes */}
-          <div className="jt-field">
-            <label className="jt-label" htmlFor="jt-reader-notes">
-              <span>Application Notes</span>
-              <span className="jt-label-hint">Saves on blur</span>
-            </label>
-            <textarea
-              id="jt-reader-notes"
-              className="jt-textarea"
-              style={{ minHeight: "86px" }}
-              placeholder="Interview takeaways, compensation notes, hiring manager..."
-              value={readerNotes}
-              onChange={(e) => setReaderNotes(e.target.value)}
-              onBlur={() => handleSaveReaderDetails(true)}
-            />
-          </div>
-
-          {/* Highlighted Snippet Callout */}
-          <div className="jt-field">
-            <label className="jt-label" htmlFor="jt-reader-snippet">
-              Saved Job Spec Snippet
-            </label>
-            {readerSnippet ? (
-              <div className="jt-snippet-quote">“{readerSnippet}”</div>
-            ) : null}
-            <input
-              id="jt-reader-snippet"
-              type="text"
-              className="jt-input"
-              placeholder="Paste or edit key role requirement..."
-              value={readerSnippet}
-              onChange={(e) => setReaderSnippet(e.target.value)}
-              onBlur={() => handleSaveReaderDetails(true)}
-            />
-          </div>
-
-          {/* Milestone Checklist */}
-          <div className="jt-field">
-            <span className="jt-label">Milestone Checklist</span>
-            <div
-              style={{ display: "flex", flexDirection: "column", gap: "3px" }}
-            >
-              {(selectedJob.checklist || []).map((item) => (
-                <label
-                  key={item.id}
-                  className={`jt-checklist-item ${item.done ? "is-done" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.done}
-                    onChange={() =>
-                      handleToggleChecklistItem(selectedJob.id, item.id)
-                    }
-                  />
-                  <span>{item.text}</span>
-                </label>
-              ))}
-            </div>
-
-            <form
-              className="reader-checklist-add"
-              onSubmit={handleAddChecklistItem}
-            >
-              <input
-                type="text"
-                className="jt-input"
-                placeholder="+ Add milestone step..."
-                value={newCheckText}
-                onChange={(e) => setNewCheckText(e.target.value)}
-              />
-              <button type="submit" className="jt-btn jt-btn--sm">
-                Add
-              </button>
-            </form>
-          </div>
-
-          {/* Activity Timeline */}
-          <div className="jt-field">
-            <span className="jt-label">Activity Timeline</span>
-            <div className="jt-timeline">
-              {(
-                selectedJob.timeline || [
-                  {
-                    id: `tl-curr-${selectedJob.id}`,
-                    label: `Current stage: ${STATUS_CONFIG[selectedJob.status].label}`,
-                    date: selectedJob.updatedDate || selectedJob.appliedDate,
-                  },
-                  {
-                    id: `tl-saved-${selectedJob.id}`,
-                    label: "Saved to Job Tracker",
-                    date: selectedJob.appliedDate,
-                  },
-                ]
-              ).map((ev) => (
-                <div key={ev.id} className="jt-timeline-item">
-                  <div
-                    style={{ fontWeight: 600, color: "var(--text-primary)" }}
-                  >
-                    {ev.label}
-                  </div>
-                  <div
-                    className="jt-mono"
-                    style={{ fontSize: "11px", color: "var(--text-muted)" }}
-                  >
-                    {ev.date}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Footer Actions + Inline Destructive Confirmation */}
-          <div className="reader-footer-actions">
-            <button
-              type="button"
-              className="jt-btn jt-btn--primary jt-btn--sm jt-btn--full"
-              onClick={() => handleSaveReaderDetails(false)}
-            >
-              Save Changes
-            </button>
-
-            {confirmDeleteId === selectedJob.id ? (
-              <div className="jt-confirm-bar">
-                <span>Remove permanently?</span>
-                <div style={{ display: "flex", gap: "6px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              {isEditMode ? (
+                <>
                   <button
                     type="button"
-                    className="jt-btn jt-btn--danger jt-btn--sm"
-                    onClick={() => handleDeleteJob(selectedJob.id)}
+                    className="jt-btn jt-btn--primary jt-btn--sm"
+                    onClick={handleSaveEditForm}
                   >
-                    Delete
+                    Save All
                   </button>
                   <button
                     type="button"
-                    className="jt-btn jt-btn--sm"
-                    onClick={() => setConfirmDeleteId(null)}
+                    className="jt-btn jt-btn--ghost jt-btn--sm"
+                    onClick={handleCancelEditMode}
                   >
                     Cancel
                   </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--ghost jt-btn--icon"
+                    title="Edit all fields"
+                    aria-label="Enter edit mode"
+                    onClick={handleToggleEditMode}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--ghost jt-btn--icon"
+                    title="Close reader (Esc)"
+                    aria-label="Close details reader"
+                    onClick={() => setSelectedJobId(null)}
+                  >
+                    ✕
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {isEditMode ? (
+            <form onSubmit={handleSaveEditForm}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                }}
+              >
+                {/* Core Fields Grid */}
+                <div className="options-edit-grid">
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-location">
+                      Location
+                    </label>
+                    <input
+                      id="jt-edit-location"
+                      className="jt-input"
+                      placeholder="City, Country / Remote"
+                      value={editForm.location || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("location", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-source">
+                      Source
+                    </label>
+                    <select
+                      id="jt-edit-source"
+                      className="jt-select"
+                      value={editForm.source || "manual"}
+                      onChange={(e) =>
+                        handleEditFormChange(
+                          "source",
+                          e.target.value as JobSource,
+                        )
+                      }
+                    >
+                      {Object.entries(SOURCE_CONFIG).map(([key, config]) => (
+                        <option key={key} value={key}>
+                          {config.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-appliedDate">
+                      Applied Date
+                    </label>
+                    <input
+                      id="jt-edit-appliedDate"
+                      type="date"
+                      className="jt-input"
+                      value={editForm.appliedDate || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("appliedDate", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-salaryRange">
+                      Salary Range
+                    </label>
+                    <input
+                      id="jt-edit-salaryRange"
+                      className="jt-input"
+                      placeholder="€140k – €185k"
+                      value={editForm.salaryRange || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("salaryRange", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-contactPerson">
+                      Contact Person
+                    </label>
+                    <input
+                      id="jt-edit-contactPerson"
+                      className="jt-input"
+                      placeholder="Recruiter / Hiring Manager name"
+                      value={editForm.contactPerson || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("contactPerson", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-contactEmail">
+                      Contact Email
+                    </label>
+                    <input
+                      id="jt-edit-contactEmail"
+                      type="email"
+                      className="jt-input"
+                      placeholder="recruiter@company.com"
+                      value={editForm.contactEmail || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("contactEmail", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-followUpDate">
+                      Follow-Up Date
+                    </label>
+                    <input
+                      id="jt-edit-followUpDate"
+                      type="date"
+                      className="jt-input"
+                      value={editForm.followUpDate || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("followUpDate", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label className="jt-label" htmlFor="jt-edit-interviewDate">
+                      Next Interview Date
+                    </label>
+                    <input
+                      id="jt-edit-interviewDate"
+                      type="datetime-local"
+                      className="jt-input"
+                      value={editForm.interviewDate || ""}
+                      onChange={(e) =>
+                        handleEditFormChange("interviewDate", e.target.value)
+                      }
+                    />
+                  </div>
+                </div>
+
+                {/* Tags */}
+                <div className="jt-field">
+                  <span className="jt-label">Tags</span>
+                  <div
+                    className="jt-tag-list"
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "6px",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    {editTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="jt-tag"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "2px 8px",
+                          borderRadius: "var(--radius-pill)",
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent-text)",
+                          fontSize: "var(--text-xs)",
+                        }}
+                      >
+                        {tag}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTag(tag)}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            cursor: "pointer",
+                            color: "inherit",
+                            padding: 0,
+                            lineHeight: 1,
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={handleAddTag}
+                    style={{ display: "flex", gap: "6px" }}
+                  >
+                    <input
+                      name="newTag"
+                      type="text"
+                      className="jt-input"
+                      placeholder="+ Add tag"
+                      style={{ flex: 1 }}
+                    />
+                    <button type="submit" className="jt-btn jt-btn--sm">
+                      Add
+                    </button>
+                  </form>
+                </div>
+
+                {/* Pipeline Stage Selector */}
+                <div className="jt-field">
+                  <label className="jt-label" htmlFor="jt-reader-stage">
+                    Pipeline Stage
+                  </label>
+                  <select
+                    id="jt-reader-stage"
+                    className="jt-select"
+                    value={selectedJob.status}
+                    onChange={(e) =>
+                      handleStageChange(
+                        selectedJob.id,
+                        e.target.value as JobStatus,
+                      )
+                    }
+                  >
+                    {STATUS_ORDER.map((stage) => (
+                      <option key={stage} value={stage}>
+                        {statusLabel(stage)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Application Notes */}
+                <div className="jt-field">
+                  <label className="jt-label" htmlFor="jt-reader-notes">
+                    <span>Application Notes</span>
+                    <span className="jt-label-hint">Saves with form</span>
+                  </label>
+                  <textarea
+                    id="jt-reader-notes"
+                    className="jt-textarea"
+                    style={{ minHeight: "86px" }}
+                    placeholder="Interview takeaways, compensation notes, hiring manager..."
+                    value={readerNotes}
+                    onChange={(e) => setReaderNotes(e.target.value)}
+                  />
+                </div>
+
+                {/* Highlighted Snippet Callout */}
+                <div className="jt-field">
+                  <label className="jt-label" htmlFor="jt-reader-snippet">
+                    Saved Job Spec Snippet
+                  </label>
+                  <input
+                    id="jt-reader-snippet"
+                    type="text"
+                    className="jt-input"
+                    placeholder="Paste or edit key role requirement..."
+                    value={readerSnippet}
+                    onChange={(e) => setReaderSnippet(e.target.value)}
+                  />
+                </div>
+
+                {/* Interview Management */}
+                <div className="jt-field">
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    <span className="jt-label">Interviews</span>
+                    <span
+                      className="jt-mono"
+                      style={{
+                        fontSize: "var(--text-xs)",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {editInterviews.length} scheduled
+                    </span>
+                  </div>
+                  {editInterviews.map((interview) => (
+                    <div
+                      key={interview.id}
+                      className="jt-interview-card"
+                      style={{
+                        border: "1px solid var(--border-subtle)",
+                        borderRadius: "var(--radius-md)",
+                        padding: "10px",
+                        marginBottom: "8px",
+                        backgroundColor: "var(--bg-surface)",
+                      }}
+                    >
+                      {editingInterviewId === interview.id ? (
+                        <form onSubmit={handleUpdateInterview}>
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr",
+                              gap: "8px",
+                              marginBottom: "8px",
+                            }}
+                          >
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-int-title-${interview.id}`}
+                              >
+                                Title
+                              </label>
+                              <input
+                                id={`jt-int-title-${interview.id}`}
+                                className="jt-input"
+                                value={
+                                  editInterviewDraft.title || interview.title
+                                }
+                                onChange={(e) =>
+                                  setEditInterviewDraft({
+                                    ...editInterviewDraft,
+                                    title: e.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </div>
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-int-date-${interview.id}`}
+                              >
+                                Date & Time
+                              </label>
+                              <input
+                                id={`jt-int-date-${interview.id}`}
+                                type="datetime-local"
+                                className="jt-input"
+                                value={
+                                  editInterviewDraft.date || interview.date
+                                }
+                                onChange={(e) =>
+                                  setEditInterviewDraft({
+                                    ...editInterviewDraft,
+                                    date: e.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr",
+                              gap: "8px",
+                              marginBottom: "8px",
+                            }}
+                          >
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-int-duration-${interview.id}`}
+                              >
+                                Duration (min)
+                              </label>
+                              <input
+                                id={`jt-int-duration-${interview.id}`}
+                                type="number"
+                                className="jt-input"
+                                value={
+                                  editInterviewDraft.durationMinutes ||
+                                  interview.durationMinutes ||
+                                  ""
+                                }
+                                onChange={(e) =>
+                                  setEditInterviewDraft({
+                                    ...editInterviewDraft,
+                                    durationMinutes:
+                                      parseInt(e.target.value) || undefined,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-int-interviewer-${interview.id}`}
+                              >
+                                Interviewer
+                              </label>
+                              <input
+                                id={`jt-int-interviewer-${interview.id}`}
+                                className="jt-input"
+                                placeholder="Name"
+                                value={
+                                  editInterviewDraft.interviewer ||
+                                  interview.interviewer ||
+                                  ""
+                                }
+                                onChange={(e) =>
+                                  setEditInterviewDraft({
+                                    ...editInterviewDraft,
+                                    interviewer: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr",
+                              gap: "8px",
+                              marginBottom: "8px",
+                            }}
+                          >
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-int-location-${interview.id}`}
+                              >
+                                Location / Link
+                              </label>
+                              <input
+                                id={`jt-int-location-${interview.id}`}
+                                className="jt-input"
+                                placeholder="Office address or video call link"
+                                value={
+                                  editInterviewDraft.locationOrLink ||
+                                  interview.locationOrLink ||
+                                  ""
+                                }
+                                onChange={(e) =>
+                                  setEditInterviewDraft({
+                                    ...editInterviewDraft,
+                                    locationOrLink: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+                          <div
+                            className="jt-field"
+                            style={{ marginBottom: "8px" }}
+                          >
+                            <label
+                              className="jt-label"
+                              htmlFor={`jt-int-notes-${interview.id}`}
+                            >
+                              Notes
+                            </label>
+                            <textarea
+                              id={`jt-int-notes-${interview.id}`}
+                              className="jt-textarea"
+                              style={{ minHeight: "60px" }}
+                              value={
+                                editInterviewDraft.notes ||
+                                interview.notes ||
+                                ""
+                              }
+                              onChange={(e) =>
+                                setEditInterviewDraft({
+                                  ...editInterviewDraft,
+                                  notes: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            <button
+                              type="submit"
+                              className="jt-btn jt-btn--primary jt-btn--sm"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="jt-btn jt-btn--ghost jt-btn--sm"
+                              onClick={handleCancelInterviewEdit}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              justifyContent: "space-between",
+                              gap: "8px",
+                              marginBottom: "6px",
+                            }}
+                          >
+                            <div style={{ flex: 1 }}>
+                              <div
+                                style={{
+                                  fontWeight: 600,
+                                  color: "var(--text-primary)",
+                                }}
+                              >
+                                {interview.title}
+                              </div>
+                              <div
+                                className="jt-mono"
+                                style={{
+                                  fontSize: "var(--text-xs)",
+                                  color: "var(--text-muted)",
+                                }}
+                              >
+                                {formatDateTime(interview.date)}
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: "4px" }}>
+                              <button
+                                type="button"
+                                className="jt-btn jt-btn--ghost jt-btn--icon jt-btn--sm"
+                                onClick={() => handleEditInterview(interview)}
+                                title="Edit"
+                              >
+                                ✎
+                              </button>
+                              <button
+                                type="button"
+                                className="jt-btn jt-btn--ghost jt-btn--icon jt-btn--sm"
+                                style={{ color: "var(--color-danger-fg)" }}
+                                onClick={() =>
+                                  handleDeleteInterview(interview.id)
+                                }
+                                title="Delete"
+                              >
+                                🗑
+                              </button>
+                            </div>
+                          </div>
+                          {interview.interviewer && (
+                            <div
+                              className="jt-mono"
+                              style={{
+                                fontSize: "var(--text-xs)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              Interviewer: {interview.interviewer}
+                            </div>
+                          )}
+                          {interview.locationOrLink && (
+                            <div
+                              className="jt-mono"
+                              style={{
+                                fontSize: "var(--text-xs)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              Location: {interview.locationOrLink}
+                            </div>
+                          )}
+                          {interview.durationMinutes && (
+                            <div
+                              className="jt-mono"
+                              style={{
+                                fontSize: "var(--text-xs)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              Duration: {interview.durationMinutes} min
+                            </div>
+                          )}
+                          {interview.notes && (
+                            <div
+                              style={{
+                                marginTop: "6px",
+                                padding: "8px",
+                                backgroundColor: "var(--bg-subtle)",
+                                borderRadius: "var(--radius-sm)",
+                                fontSize: "var(--text-xs)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              {interview.notes}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  <form
+                    onSubmit={handleAddInterview}
+                    style={{
+                      borderTop: "1px dashed var(--border-subtle)",
+                      paddingTop: "12px",
+                    }}
+                  >
+                    <h4
+                      style={{
+                        fontSize: "var(--text-sm)",
+                        fontWeight: 600,
+                        marginBottom: "8px",
+                      }}
+                    >
+                      Add Interview
+                    </h4>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label className="jt-label" htmlFor="jt-new-int-title">
+                          Title
+                        </label>
+                        <input
+                          id="jt-new-int-title"
+                          className="jt-input"
+                          placeholder="Technical Screen"
+                          value={editInterviewDraft.title || ""}
+                          onChange={(e) =>
+                            setEditInterviewDraft({
+                              ...editInterviewDraft,
+                              title: e.target.value,
+                            })
+                          }
+                          required
+                        />
+                      </div>
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label className="jt-label" htmlFor="jt-new-int-date">
+                          Date & Time
+                        </label>
+                        <input
+                          id="jt-new-int-date"
+                          type="datetime-local"
+                          className="jt-input"
+                          value={editInterviewDraft.date || ""}
+                          onChange={(e) =>
+                            setEditInterviewDraft({
+                              ...editInterviewDraft,
+                              date: e.target.value,
+                            })
+                          }
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-new-int-duration"
+                        >
+                          Duration (min)
+                        </label>
+                        <input
+                          id="jt-new-int-duration"
+                          type="number"
+                          className="jt-input"
+                          placeholder="60"
+                          value={editInterviewDraft.durationMinutes || ""}
+                          onChange={(e) =>
+                            setEditInterviewDraft({
+                              ...editInterviewDraft,
+                              durationMinutes:
+                                parseInt(e.target.value) || undefined,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-new-int-interviewer"
+                        >
+                          Interviewer
+                        </label>
+                        <input
+                          id="jt-new-int-interviewer"
+                          className="jt-input"
+                          placeholder="Name"
+                          value={editInterviewDraft.interviewer || ""}
+                          onChange={(e) =>
+                            setEditInterviewDraft({
+                              ...editInterviewDraft,
+                              interviewer: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-new-int-location"
+                        >
+                          Location / Link
+                        </label>
+                        <input
+                          id="jt-new-int-location"
+                          className="jt-input"
+                          placeholder="Office address or video call link"
+                          value={editInterviewDraft.locationOrLink || ""}
+                          onChange={(e) =>
+                            setEditInterviewDraft({
+                              ...editInterviewDraft,
+                              locationOrLink: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="jt-field" style={{ marginBottom: "8px" }}>
+                      <label className="jt-label" htmlFor="jt-new-int-notes">
+                        Notes
+                      </label>
+                      <textarea
+                        id="jt-new-int-notes"
+                        className="jt-textarea"
+                        style={{ minHeight: "60px" }}
+                        value={editInterviewDraft.notes || ""}
+                        onChange={(e) =>
+                          setEditInterviewDraft({
+                            ...editInterviewDraft,
+                            notes: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="jt-btn jt-btn--primary jt-btn--sm"
+                    >
+                      Add Interview
+                    </button>
+                  </form>
+                </div>
+
+                {/* Document Management */}
+                <div className="jt-field">
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    <span className="jt-label">Documents</span>
+                    <span
+                      className="jt-mono"
+                      style={{
+                        fontSize: "var(--text-xs)",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {editDocuments.length} attached
+                    </span>
+                  </div>
+                  {editDocuments.map((document) => (
+                    <div
+                      key={document.id}
+                      className="jt-document-card"
+                      style={{
+                        border: "1px solid var(--border-subtle)",
+                        borderRadius: "var(--radius-md)",
+                        padding: "10px",
+                        marginBottom: "8px",
+                        backgroundColor: "var(--bg-surface)",
+                      }}
+                    >
+                      {editingDocumentId === document.id ? (
+                        <form onSubmit={handleUpdateDocument}>
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr",
+                              gap: "8px",
+                              marginBottom: "8px",
+                            }}
+                          >
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-doc-type-${document.id}`}
+                              >
+                                Type
+                              </label>
+                              <select
+                                id={`jt-doc-type-${document.id}`}
+                                className="jt-select"
+                                value={editDocumentDraft.type || document.type}
+                                onChange={(e) =>
+                                  setEditDocumentDraft({
+                                    ...editDocumentDraft,
+                                    type: e.target.value as DocumentType,
+                                  })
+                                }
+                              >
+                                {Object.entries(DOCUMENT_TYPE_CONFIG).map(
+                                  ([key, config]) => (
+                                    <option key={key} value={key}>
+                                      {config.label}
+                                    </option>
+                                  ),
+                                )}
+                              </select>
+                            </div>
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-doc-label-${document.id}`}
+                              >
+                                Label
+                              </label>
+                              <input
+                                id={`jt-doc-label-${document.id}`}
+                                className="jt-input"
+                                placeholder="My Resume"
+                                value={
+                                  editDocumentDraft.label || document.label
+                                }
+                                onChange={(e) =>
+                                  setEditDocumentDraft({
+                                    ...editDocumentDraft,
+                                    label: e.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr",
+                              gap: "8px",
+                              marginBottom: "8px",
+                            }}
+                          >
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-doc-url-${document.id}`}
+                              >
+                                URL
+                              </label>
+                              <input
+                                id={`jt-doc-url-${document.id}`}
+                                type="url"
+                                className="jt-input jt-input--mono"
+                                placeholder="https://..."
+                                value={
+                                  editDocumentDraft.url || document.url || ""
+                                }
+                                onChange={(e) =>
+                                  setEditDocumentDraft({
+                                    ...editDocumentDraft,
+                                    url: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div
+                              className="jt-field"
+                              style={{ marginBottom: 0 }}
+                            >
+                              <label
+                                className="jt-label"
+                                htmlFor={`jt-doc-filename-${document.id}`}
+                              >
+                                File Name
+                              </label>
+                              <input
+                                id={`jt-doc-filename-${document.id}`}
+                                className="jt-input"
+                                placeholder="resume.pdf"
+                                value={
+                                  editDocumentDraft.fileName ||
+                                  document.fileName ||
+                                  ""
+                                }
+                                onChange={(e) =>
+                                  setEditDocumentDraft({
+                                    ...editDocumentDraft,
+                                    fileName: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            <button
+                              type="submit"
+                              className="jt-btn jt-btn--primary jt-btn--sm"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="jt-btn jt-btn--ghost jt-btn--sm"
+                              onClick={handleCancelDocumentEdit}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "8px",
+                              marginBottom: "6px",
+                            }}
+                          >
+                            <div
+                              style={{
+                                flex: 1,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                              }}
+                            >
+                              <span style={{ fontSize: "16px" }}>
+                                {DOCUMENT_TYPE_CONFIG[document.type]?.icon ||
+                                  "📎"}
+                              </span>
+                              <div>
+                                <div
+                                  style={{
+                                    fontWeight: 600,
+                                    color: "var(--text-primary)",
+                                  }}
+                                >
+                                  {document.label}
+                                </div>
+                                <div
+                                  className="jt-mono"
+                                  style={{
+                                    fontSize: "var(--text-xs)",
+                                    color: "var(--text-muted)",
+                                  }}
+                                >
+                                  {DOCUMENT_TYPE_CONFIG[document.type]?.label ||
+                                    document.type}
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: "4px" }}>
+                              <button
+                                type="button"
+                                className="jt-btn jt-btn--ghost jt-btn--icon jt-btn--sm"
+                                onClick={() => handleEditDocument(document)}
+                                title="Edit"
+                              >
+                                ✎
+                              </button>
+                              <button
+                                type="button"
+                                className="jt-btn jt-btn--ghost jt-btn--icon jt-btn--sm"
+                                style={{ color: "var(--color-danger-fg)" }}
+                                onClick={() =>
+                                  handleDeleteDocument(document.id)
+                                }
+                                title="Delete"
+                              >
+                                🗑
+                              </button>
+                            </div>
+                          </div>
+                          {document.url && (
+                            <a
+                              href={document.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="jt-mono"
+                              style={{
+                                fontSize: "var(--text-xs)",
+                                color: "var(--accent-primary)",
+                              }}
+                            >
+                              Open Document ↗
+                            </a>
+                          )}
+                          {document.fileName && (
+                            <div
+                              className="jt-mono"
+                              style={{
+                                fontSize: "var(--text-xs)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              File: {document.fileName}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  <form
+                    onSubmit={handleAddDocument}
+                    style={{
+                      borderTop: "1px dashed var(--border-subtle)",
+                      paddingTop: "12px",
+                    }}
+                  >
+                    <h4
+                      style={{
+                        fontSize: "var(--text-sm)",
+                        fontWeight: 600,
+                        marginBottom: "8px",
+                      }}
+                    >
+                      Add Document
+                    </h4>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label className="jt-label" htmlFor="jt-new-doc-type">
+                          Type
+                        </label>
+                        <select
+                          id="jt-new-doc-type"
+                          className="jt-select"
+                          value={editDocumentDraft.type || "resume"}
+                          onChange={(e) =>
+                            setEditDocumentDraft({
+                              ...editDocumentDraft,
+                              type: e.target.value as DocumentType,
+                            })
+                          }
+                        >
+                          {Object.entries(DOCUMENT_TYPE_CONFIG).map(
+                            ([key, config]) => (
+                              <option key={key} value={key}>
+                                {config.label}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </div>
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label className="jt-label" htmlFor="jt-new-doc-label">
+                          Label
+                        </label>
+                        <input
+                          id="jt-new-doc-label"
+                          className="jt-input"
+                          placeholder="My Resume"
+                          value={editDocumentDraft.label || ""}
+                          onChange={(e) =>
+                            setEditDocumentDraft({
+                              ...editDocumentDraft,
+                              label: e.target.value,
+                            })
+                          }
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label className="jt-label" htmlFor="jt-new-doc-url">
+                          URL
+                        </label>
+                        <input
+                          id="jt-new-doc-url"
+                          type="url"
+                          className="jt-input jt-input--mono"
+                          placeholder="https://..."
+                          value={editDocumentDraft.url || ""}
+                          onChange={(e) =>
+                            setEditDocumentDraft({
+                              ...editDocumentDraft,
+                              url: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="jt-field" style={{ marginBottom: 0 }}>
+                        <label
+                          className="jt-label"
+                          htmlFor="jt-new-doc-filename"
+                        >
+                          File Name
+                        </label>
+                        <input
+                          id="jt-new-doc-filename"
+                          className="jt-input"
+                          placeholder="resume.pdf"
+                          value={editDocumentDraft.fileName || ""}
+                          onChange={(e) =>
+                            setEditDocumentDraft({
+                              ...editDocumentDraft,
+                              fileName: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      className="jt-btn jt-btn--primary jt-btn--sm"
+                    >
+                      Add Document
+                    </button>
+                  </form>
+                </div>
+
+                {/* Milestone Checklist */}
+                <div className="jt-field">
+                  <span className="jt-label">Milestone Checklist</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "3px",
+                    }}
+                  >
+                    {(selectedJob.checklist || []).map((item) => (
+                      <label
+                        key={item.id}
+                        className={`jt-checklist-item ${item.done ? "is-done" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.done}
+                          onChange={() =>
+                            handleToggleChecklistItem(selectedJob.id, item.id)
+                          }
+                        />
+                        <span>{item.text}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <form
+                    className="reader-checklist-add"
+                    onSubmit={handleAddChecklistItem}
+                  >
+                    <input
+                      type="text"
+                      className="jt-input"
+                      placeholder="+ Add milestone step..."
+                      value={newCheckText}
+                      onChange={(e) => setNewCheckText(e.target.value)}
+                    />
+                    <button type="submit" className="jt-btn jt-btn--sm">
+                      Add
+                    </button>
+                  </form>
+                </div>
+
+                {/* Activity Timeline (Read-only in edit mode) */}
+                <div className="jt-field">
+                  <span className="jt-label">Activity Timeline</span>
+                  <div className="jt-timeline">
+                    {(
+                      selectedJob.timeline || [
+                        {
+                          id: `tl-curr-${selectedJob.id}`,
+                          label: `Current stage: ${STATUS_CONFIG[selectedJob.status].label}`,
+                          date:
+                            selectedJob.updatedDate || selectedJob.appliedDate,
+                        },
+                        {
+                          id: `tl-saved-${selectedJob.id}`,
+                          label: "Saved to Job Tracker",
+                          date: selectedJob.appliedDate,
+                        },
+                      ]
+                    ).map((ev) => (
+                      <div key={ev.id} className="jt-timeline-item">
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            color: "var(--text-primary)",
+                          }}
+                        >
+                          {ev.label}
+                        </div>
+                        <div
+                          className="jt-mono"
+                          style={{
+                            fontSize: "11px",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {formatDateTime(ev.date)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Footer Actions */}
+                <div className="reader-footer-actions">
+                  <button
+                    type="submit"
+                    className="jt-btn jt-btn--primary jt-btn--sm jt-btn--full"
+                  >
+                    Save All Changes
+                  </button>
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--ghost jt-btn--sm jt-btn--full"
+                    onClick={handleCancelEditMode}
+                  >
+                    Cancel
+                  </button>
+                  {confirmDeleteId === selectedJob.id ? (
+                    <div className="jt-confirm-bar">
+                      <span>Remove permanently?</span>
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button
+                          type="button"
+                          className="jt-btn jt-btn--danger jt-btn--sm"
+                          onClick={() => handleDeleteJob(selectedJob.id)}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="jt-btn jt-btn--sm"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--ghost jt-btn--sm jt-btn--full"
+                      style={{ color: "var(--color-danger-fg)" }}
+                      onClick={() => setConfirmDeleteId(selectedJob.id)}
+                    >
+                      Delete Application
+                    </button>
+                  )}
                 </div>
               </div>
-            ) : (
-              <button
-                type="button"
-                className="jt-btn jt-btn--ghost jt-btn--sm jt-btn--full"
-                style={{ color: "var(--color-danger-fg)" }}
-                onClick={() => setConfirmDeleteId(selectedJob.id)}
-              >
-                Delete Application
-              </button>
-            )}
-          </div>
+            </form>
+          ) : (
+            <>
+              {/* Pipeline Stage Selector */}
+              <div className="jt-field">
+                <label className="jt-label" htmlFor="jt-reader-stage">
+                  Pipeline Stage
+                </label>
+                <select
+                  id="jt-reader-stage"
+                  className="jt-select"
+                  value={selectedJob.status}
+                  onChange={(e) =>
+                    handleStageChange(
+                      selectedJob.id,
+                      e.target.value as JobStatus,
+                    )
+                  }
+                >
+                  {STATUS_ORDER.map((stage) => (
+                    <option key={stage} value={stage}>
+                      {statusLabel(stage)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Application Notes */}
+              <div className="jt-field">
+                <label className="jt-label" htmlFor="jt-reader-notes">
+                  <span>Application Notes</span>
+                  <span className="jt-label-hint">Saves on blur</span>
+                </label>
+                <textarea
+                  id="jt-reader-notes"
+                  className="jt-textarea"
+                  style={{ minHeight: "86px" }}
+                  placeholder="Interview takeaways, compensation notes, hiring manager..."
+                  value={readerNotes}
+                  onChange={(e) => setReaderNotes(e.target.value)}
+                  onBlur={() => handleSaveReaderDetails(true)}
+                />
+              </div>
+
+              {/* Highlighted Snippet Callout */}
+              <div className="jt-field">
+                <label className="jt-label" htmlFor="jt-reader-snippet">
+                  Saved Job Spec Snippet
+                </label>
+                {readerSnippet ? (
+                  <div className="jt-snippet-quote">“{readerSnippet}”</div>
+                ) : null}
+                <input
+                  id="jt-reader-snippet"
+                  type="text"
+                  className="jt-input"
+                  placeholder="Paste or edit key role requirement..."
+                  value={readerSnippet}
+                  onChange={(e) => setReaderSnippet(e.target.value)}
+                  onBlur={() => handleSaveReaderDetails(true)}
+                />
+              </div>
+
+              {/* Milestone Checklist */}
+              <div className="jt-field">
+                <span className="jt-label">Milestone Checklist</span>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "3px",
+                  }}
+                >
+                  {(selectedJob.checklist || []).map((item) => (
+                    <label
+                      key={item.id}
+                      className={`jt-checklist-item ${item.done ? "is-done" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={item.done}
+                        onChange={() =>
+                          handleToggleChecklistItem(selectedJob.id, item.id)
+                        }
+                      />
+                      <span>{item.text}</span>
+                    </label>
+                  ))}
+                </div>
+                <form
+                  className="reader-checklist-add"
+                  onSubmit={handleAddChecklistItem}
+                >
+                  <input
+                    type="text"
+                    className="jt-input"
+                    placeholder="+ Add milestone step..."
+                    value={newCheckText}
+                    onChange={(e) => setNewCheckText(e.target.value)}
+                  />
+                  <button type="submit" className="jt-btn jt-btn--sm">
+                    Add
+                  </button>
+                </form>
+              </div>
+
+              {/* Interview Summary (Read-only) */}
+              {(selectedJob.interviews || []).length > 0 && (
+                <div className="jt-field">
+                  <span className="jt-label">Interviews</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                    }}
+                  >
+                    {(selectedJob.interviews || []).map((interview) => (
+                      <div
+                        key={interview.id}
+                        style={{
+                          border: "1px solid var(--border-subtle)",
+                          borderRadius: "var(--radius-md)",
+                          padding: "10px",
+                          backgroundColor: "var(--bg-surface)",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            marginBottom: "6px",
+                          }}
+                        >
+                          <div style={{ flex: 1 }}>
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                color: "var(--text-primary)",
+                              }}
+                            >
+                              {interview.title}
+                            </div>
+                            <div
+                              className="jt-mono"
+                              style={{
+                                fontSize: "var(--text-xs)",
+                                color: "var(--text-muted)",
+                              }}
+                            >
+                              {formatDateTime(interview.date)}
+                            </div>
+                          </div>
+                        </div>
+                        {interview.interviewer && (
+                          <div
+                            className="jt-mono"
+                            style={{
+                              fontSize: "var(--text-xs)",
+                              color: "var(--text-secondary)",
+                            }}
+                          >
+                            Interviewer: {interview.interviewer}
+                          </div>
+                        )}
+                        {interview.locationOrLink && (
+                          <div
+                            className="jt-mono"
+                            style={{
+                              fontSize: "var(--text-xs)",
+                              color: "var(--text-secondary)",
+                            }}
+                          >
+                            Location: {interview.locationOrLink}
+                          </div>
+                        )}
+                        {interview.durationMinutes && (
+                          <div
+                            className="jt-mono"
+                            style={{
+                              fontSize: "var(--text-xs)",
+                              color: "var(--text-secondary)",
+                            }}
+                          >
+                            Duration: {interview.durationMinutes} min
+                          </div>
+                        )}
+                        {interview.notes && (
+                          <div
+                            style={{
+                              marginTop: "6px",
+                              padding: "8px",
+                              backgroundColor: "var(--bg-subtle)",
+                              borderRadius: "var(--radius-sm)",
+                              fontSize: "var(--text-xs)",
+                              color: "var(--text-secondary)",
+                            }}
+                          >
+                            {interview.notes}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Document Summary (Read-only) */}
+              {(selectedJob.documents || []).length > 0 && (
+                <div className="jt-field">
+                  <span className="jt-label">Documents</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                    }}
+                  >
+                    {(selectedJob.documents || []).map((document) => (
+                      <div
+                        key={document.id}
+                        style={{
+                          border: "1px solid var(--border-subtle)",
+                          borderRadius: "var(--radius-md)",
+                          padding: "10px",
+                          backgroundColor: "var(--bg-surface)",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            marginBottom: "6px",
+                          }}
+                        >
+                          <div
+                            style={{
+                              flex: 1,
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                            }}
+                          >
+                            <span style={{ fontSize: "16px" }}>
+                              {DOCUMENT_TYPE_CONFIG[document.type]?.icon ||
+                                "📎"}
+                            </span>
+                            <div>
+                              <div
+                                style={{
+                                  fontWeight: 600,
+                                  color: "var(--text-primary)",
+                                }}
+                              >
+                                {document.label}
+                              </div>
+                              <div
+                                className="jt-mono"
+                                style={{
+                                  fontSize: "var(--text-xs)",
+                                  color: "var(--text-muted)",
+                                }}
+                              >
+                                {DOCUMENT_TYPE_CONFIG[document.type]?.label ||
+                                  document.type}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        {document.url && (
+                          <a
+                            href={document.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="jt-mono"
+                            style={{
+                              fontSize: "var(--text-xs)",
+                              color: "var(--accent-primary)",
+                            }}
+                          >
+                            Open Document ↗
+                          </a>
+                        )}
+                        {document.fileName && (
+                          <div
+                            className="jt-mono"
+                            style={{
+                              fontSize: "var(--text-xs)",
+                              color: "var(--text-secondary)",
+                            }}
+                          >
+                            File: {document.fileName}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Tags Display (Read-only) */}
+              {() => {
+                const tags = selectedJob.tags || [];
+                if (tags.length === 0) return null;
+                return (
+                  <div className="jt-field">
+                    <span className="jt-label">Tags</span>
+                    <div
+                      className="jt-tag-list"
+                      style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}
+                    >
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="jt-tag"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            padding: "2px 8px",
+                            borderRadius: "var(--radius-pill)",
+                            backgroundColor: "var(--accent-soft)",
+                            color: "var(--accent-text)",
+                            fontSize: "var(--text-xs)",
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }}
+
+              {/* Activity Timeline */}
+              <div className="jt-field">
+                <span className="jt-label">Activity Timeline</span>
+                <div className="jt-timeline">
+                  {(
+                    selectedJob.timeline || [
+                      {
+                        id: `tl-curr-${selectedJob.id}`,
+                        label: `Current stage: ${STATUS_CONFIG[selectedJob.status].label}`,
+                        date:
+                          selectedJob.updatedDate || selectedJob.appliedDate,
+                      },
+                      {
+                        id: `tl-saved-${selectedJob.id}`,
+                        label: "Saved to Job Tracker",
+                        date: selectedJob.appliedDate,
+                      },
+                    ]
+                  ).map((ev) => (
+                    <div key={ev.id} className="jt-timeline-item">
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {ev.label}
+                      </div>
+                      <div
+                        className="jt-mono"
+                        style={{ fontSize: "11px", color: "var(--text-muted)" }}
+                      >
+                        {formatDateTime(ev.date)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Footer Actions + Inline Destructive Confirmation */}
+              <div className="reader-footer-actions">
+                <button
+                  type="button"
+                  className="jt-btn jt-btn--primary jt-btn--sm jt-btn--full"
+                  onClick={() => handleSaveReaderDetails(false)}
+                >
+                  Save Changes
+                </button>
+
+                {confirmDeleteId === selectedJob.id ? (
+                  <div className="jt-confirm-bar">
+                    <span>Remove permanently?</span>
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button
+                        type="button"
+                        className="jt-btn jt-btn--danger jt-btn--sm"
+                        onClick={() => handleDeleteJob(selectedJob.id)}
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        className="jt-btn jt-btn--sm"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--ghost jt-btn--sm jt-btn--full"
+                    style={{ color: "var(--color-danger-fg)" }}
+                    onClick={() => setConfirmDeleteId(selectedJob.id)}
+                  >
+                    Delete Application
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </aside>
       )}
 

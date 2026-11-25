@@ -3,7 +3,7 @@
    - Handles OPEN_OPTIONS_DASHBOARD messages from the content script pill
    - Registers right-click context menus to save pages & highlighted snippets
    - Syncs the toolbar badge count with active roles in chrome.storage.local
-   - Manages periodic follow-up reminder checks via chrome.alarms
+   - Schedules per-reminder alarms for on-time browser notifications
    Uses shared type system (src/shared/types) as single source of truth
    ========================================================================== */
 
@@ -26,7 +26,7 @@ const TRACKING_PARAMS = new Set([
 
 const MENU_SAVE_PAGE = "jt-save-page";
 const MENU_SAVE_SNIPPET = "jt-save-snippet";
-const ALARM_REMINDER_CHECK = "jt-reminder-check";
+const ALARM_REMINDER_PREFIX = "reminder-";
 
 /* ==========================================================================
    1. URL & Storage Helpers (Consistent with Popup, Content & Options)
@@ -198,8 +198,9 @@ async function handleContextMenuSave(
     }
   }
 
+  const newJobId = `job-${Date.now()}`;
   const newJob: JobApplication = {
-    id: `job-${Date.now()}`,
+    id: newJobId,
     company: company.trim(),
     position: title.trim(),
     url: targetUrl,
@@ -214,6 +215,7 @@ async function handleContextMenuSave(
     checklist: [
       {
         id: `chk-${Date.now()}-1`,
+        jobId: newJobId,
         text: "Tailor resume & submit application",
         done: false,
       },
@@ -229,6 +231,73 @@ async function handleContextMenuSave(
 
   await chrome.storage.local.set({ [storageKey]: [newJob, ...jobs] });
   await flashSavedBadge();
+}
+
+/* ==========================================================================
+   Per-Reminder Alarm Scheduling
+   ========================================================================== */
+
+/** Minutes from now until a reminder is due. Negative means already due. */
+function minutesUntil(reminder: Reminder): number {
+  const due = new Date(reminder.date).getTime();
+  if (Number.isNaN(due)) return -1;
+  return (due - Date.now()) / 1000 / 60;
+}
+
+function reminderAlarmName(reminderId: string): string {
+  return `${ALARM_REMINDER_PREFIX}${reminderId}`;
+}
+
+/** Schedule a one-time alarm for a pending (not dismissed, future-due) reminder. */
+async function scheduleReminderAlarm(reminder: Reminder): Promise<void> {
+  if (reminder.dismissed) return;
+  const mins = minutesUntil(reminder);
+  if (mins <= 0) {
+    // Already due: fire immediately via a 0-minute alarm
+    await chrome.alarms.create(reminderAlarmName(reminder.id), {
+      delayInMinutes: 0,
+    });
+    return;
+  }
+  await chrome.alarms.create(reminderAlarmName(reminder.id), {
+    delayInMinutes: mins,
+  });
+}
+
+/** Cancel any pending alarm for a reminder. */
+async function cancelReminderAlarm(reminderId: string): Promise<void> {
+  await chrome.alarms.clear(reminderAlarmName(reminderId));
+}
+
+/** Re-schedule all pending reminders from storage (called on install/startup). */
+async function rescheduleAllReminders(): Promise<void> {
+  const data = await chrome.storage.local.get("reminders");
+  const reminders: Reminder[] = Array.isArray(data.reminders)
+    ? data.reminders
+    : [];
+  for (const reminder of reminders) {
+    if (reminder.dismissed) {
+      await cancelReminderAlarm(reminder.id);
+    } else {
+      await scheduleReminderAlarm(reminder);
+    }
+  }
+}
+
+/** Update toolbar badge title with open reminder count. */
+async function refreshReminderBadge(): Promise<void> {
+  const data = await chrome.storage.local.get("reminders");
+  const reminders: Reminder[] = Array.isArray(data.reminders)
+    ? data.reminders
+    : [];
+  const openCount = reminders.filter((r) => !r.dismissed).length;
+  if (openCount > 0) {
+    await chrome.action.setTitle({
+      title: `Job Tracker — ${openCount} open reminder${openCount === 1 ? "" : "s"}`,
+    });
+  } else {
+    await chrome.action.setTitle({ title: "Job Tracker" });
+  }
 }
 
 /* ==========================================================================
@@ -251,15 +320,12 @@ chrome.runtime.onInstalled.addListener(() => {
     });
   });
 
-  chrome.alarms.create(ALARM_REMINDER_CHECK, {
-    delayInMinutes: 1,
-    periodInMinutes: 60,
-  });
-
+  void rescheduleAllReminders();
   void refreshActionBadge();
 });
 
 chrome.runtime.onStartup.addListener(() => {
+  void rescheduleAllReminders();
   void refreshActionBadge();
 });
 
@@ -272,27 +338,113 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
+/** Alarm fires exactly when a reminder is due. Alarm name is "reminder-{id}". */
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name !== ALARM_REMINDER_CHECK) return;
+  if (!alarm.name.startsWith(ALARM_REMINDER_PREFIX)) return;
+
+  const reminderId = alarm.name.replace(ALARM_REMINDER_PREFIX, "");
+
   const data = await chrome.storage.local.get("reminders");
-  const rawReminders = Array.isArray(data.reminders) ? data.reminders : [];
-  // Reminders are now in the correct Reminder shape
-  const reminders: Reminder[] = rawReminders as Reminder[];
-  const openCount = reminders.filter((r) => !r.dismissed).length;
-  if (openCount > 0) {
-    await chrome.action.setTitle({
-      title: `Job Tracker — ${openCount} open follow-up ${openCount === 1 ? "task" : "tasks"}`,
-    });
-  } else {
-    await chrome.action.setTitle({ title: "Job Tracker" });
+  const reminders: Reminder[] = Array.isArray(data.reminders)
+    ? data.reminders
+    : [];
+  const reminder = reminders.find((r) => r.id === reminderId);
+
+  if (!reminder || reminder.dismissed) return;
+
+  await sendReminderNotification(reminder);
+
+  // Mark dismissed so it doesn't re-fire if the alarm somehow triggers again
+  const updated = reminders.map((r) =>
+    r.id === reminderId ? { ...r, dismissed: true } : r,
+  );
+  await chrome.storage.local.set({ reminders: updated });
+
+  await refreshReminderBadge();
+});
+
+// Open dashboard when a reminder notification is clicked
+chrome.notifications.onClicked.addListener(async (notificationId) => {
+  if (!notificationId.startsWith("reminder-")) return;
+  const reminderId = notificationId.replace("reminder-", "");
+
+  const data = await chrome.storage.local.get("reminders");
+  const reminders: Reminder[] = Array.isArray(data.reminders)
+    ? data.reminders
+    : [];
+  const reminder = reminders.find((r) => r.id === reminderId);
+
+  if (reminder?.jobId) {
+    await openOptionsDashboard(reminder.jobId);
   }
 });
 
+/* ==========================================================================
+   Reminder Notification Helper
+   ========================================================================== */
+async function sendReminderNotification(reminder: Reminder): Promise<void> {
+  const notificationId = `reminder-${reminder.id}`;
+  try {
+    await chrome.notifications.create(notificationId, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("assets/icons/icon48.png"),
+      title: "Job Tracker Reminder",
+      message: reminder.message,
+      priority: 2,
+    });
+  } catch (err) {
+    console.error(
+      "[JobTracker Background] Failed to send reminder notification:",
+      err,
+    );
+  }
+}
+
+/* ==========================================================================
+   5. Lifecycle Listeners (Install, Startup, Alarms, Messages, Storage)
+   ========================================================================== */
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const hasJobChange = changes.jobApplications;
-  if (hasJobChange) {
+
+  if (changes.jobApplications) {
     void refreshActionBadge();
+  }
+
+  // When reminders change, re-schedule alarms for new/edited reminders and
+  // cancel alarms for dismissed/deleted ones.
+  if (changes.reminders) {
+    const oldList: Reminder[] = Array.isArray(changes.reminders.oldValue)
+      ? changes.reminders.oldValue
+      : [];
+    const newList: Reminder[] = Array.isArray(changes.reminders.newValue)
+      ? changes.reminders.newValue
+      : [];
+
+    const oldIds = new Set(oldList.map((r) => r.id));
+
+    // Cancel alarms for reminders that were removed or dismissed
+    for (const old of oldList) {
+      const stillExists = newList.some((r) => r.id === old.id);
+      const nowDismissed =
+        !stillExists || newList.find((r) => r.id === old.id)?.dismissed;
+      if (!stillExists || nowDismissed) {
+        void cancelReminderAlarm(old.id);
+      }
+    }
+
+    // Schedule alarms for new or updated reminders
+    for (const next of newList) {
+      const wasDismissed = oldList.find((r) => r.id === next.id)?.dismissed;
+      const changed =
+        !oldIds.has(next.id) ||
+        next.dismissed !== wasDismissed ||
+        next.date !== oldList.find((r) => r.id === next.id)?.date;
+      if (changed) {
+        void scheduleReminderAlarm(next);
+      }
+    }
+
+    void refreshReminderBadge();
   }
 });
 
