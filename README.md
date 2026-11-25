@@ -14,6 +14,7 @@ A cross-browser (Chrome/Edge/Firefox) extension to track job applications across
 - ⌨️ **Keyboard Shortcut** - Alt+J to open popup
 - 🎨 **Modern UI** - Clean, accessible design with light/dark/system theme, compact view, fixed sidebar dashboard, and legible SVG icons (lucide-react)
 - 📱 **Job detail overlay** - Clicking any job opens a side panel on top of the board without compressing board contents
+- 👋 **Welcome page** - Guided onboarding page shown on first install, walking through how to add jobs, use the dashboard, and set reminders
 
 ## Quick Start
 
@@ -57,6 +58,18 @@ npm run build:firefox
 1. Open `about:debugging#/runtime/this-firefox`
 2. Click "Load Temporary Add-on"
 3. Select `dist/firefox/manifest.json`
+
+## Welcome Page
+
+When you install Job Application Tracker for the first time, a welcome page opens automatically in a new tab. It walks you through:
+
+- **Adding jobs** — manually, via right-click on any job posting, or with Alt+J
+- **Using the dashboard** — Kanban board, table view, filters, and settings
+- **Setting reminders** — follow-up dates with browser notifications
+- **Keyboard shortcuts** — Alt+J to open the popup, right-click to save
+- **Privacy** — all data stays local in your browser; no accounts, no tracking
+
+You can always reopen the dashboard from the extension icon → "Options" or via the welcome page's "Open Dashboard" button.
 
 ## Project Structure
 
