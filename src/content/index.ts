@@ -5,6 +5,8 @@
    - Extracts structured job data (JSON-LD + job board selectors) for Popup
    ========================================================================== */
 
+import type { JobApplication, JobSource } from "@shared/types";
+
 interface ExtractedJobData {
   title: string;
   company: string;
@@ -13,27 +15,7 @@ interface ExtractedJobData {
   location?: string;
   source?: string;
   snippet?: string;
-}
-
-interface TimelineEvent {
-  id: string;
-  label: string;
-  date: string;
-}
-
-interface StoredJobApplication {
-  id: string;
-  title: string;
-  company: string;
-  url: string;
-  salary?: string;
-  status: "wishlist" | "applied" | "interviewing" | "offer" | "rejected";
-  dateAdded: string;
-  updatedAt?: string;
-  notes?: string;
-  snippet?: string;
-  checklist?: Array<{ id: string; jobId: string; text: string; done: boolean }>;
-  timeline?: TimelineEvent[];
+  currency?: string;
 }
 
 const HOST_ELEMENT_ID = "job-tracker-floating-pill-host";
@@ -147,7 +129,7 @@ function extractFromJsonLd(): Partial<ExtractedJobData> {
             }
           }
 
-          return { title, company, salary, location };
+          return { title, company, salary, location, currency: item.baseSalary?.currency || "" };
         }
       }
     } catch {
@@ -167,10 +149,11 @@ async function extractJobData(): Promise<ExtractedJobData> {
   let company = ld.company || "";
   let salary = ld.salary || "";
   let location = ld.location || "";
+  let currency = ld.currency || "";
   let source = "manual";
 
   // Check if auto-detect is enabled in settings
-  const settings = await chrome.storage.local.get("settings");
+  const settings = (await chrome.storage.local.get("settings")) ?? {};
   const autoDetectEnabled = settings.settings?.autoDetectEnabled ?? true;
 
   if (autoDetectEnabled) {
@@ -422,6 +405,7 @@ async function extractJobData(): Promise<ExtractedJobData> {
     url: currentUrl,
     salary: salary || undefined,
     location: location || undefined,
+    currency: currency || undefined,
     source,
     snippet,
   };
@@ -432,49 +416,50 @@ async function extractJobData(): Promise<ExtractedJobData> {
    ========================================================================== */
 async function getStoredJobs(): Promise<{
   storageKey: string;
-  jobs: StoredJobApplication[];
+  jobs: JobApplication[];
 }> {
-  const all = await chrome.storage.local.get(null);
+  const all = (await chrome.storage.local.get(null)) ?? {};
   const detectedKey =
-    CANDIDATE_STORAGE_KEYS.find((k) => Array.isArray(all[k])) || "applications";
-  const jobs: StoredJobApplication[] = Array.isArray(all[detectedKey])
-    ? (all[detectedKey] as StoredJobApplication[])
+    CANDIDATE_STORAGE_KEYS.find((k) => Array.isArray(all[k])) || "jobApplications";
+  const jobs: JobApplication[] = Array.isArray(all[detectedKey])
+    ? (all[detectedKey] as JobApplication[])
     : [];
   return { storageKey: detectedKey, jobs };
 }
 
-async function findExistingJobForCurrentUrl(): Promise<
-  StoredJobApplication | undefined
-> {
+async function findExistingJobForCurrentUrl(): Promise<JobApplication | undefined> {
   const { jobs } = await getStoredJobs();
   const target = normalizeJobUrl(window.location.href);
-  return jobs.find((j) => normalizeJobUrl(j.url) === target);
+  return jobs.find((j) => j.url && normalizeJobUrl(j.url) === target);
 }
 
 async function saveCurrentPageJob(): Promise<{
-  job: StoredJobApplication;
+  job: JobApplication;
   alreadyExisted: boolean;
 }> {
   const existing = await findExistingJobForCurrentUrl();
   if (existing) {
-    return { job: existing, alreadyExisted: true };
+    return { job: existing as JobApplication, alreadyExisted: true };
   }
 
   const extracted = await extractJobData();
   const { storageKey, jobs } = await getStoredJobs();
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date().toISOString();
 
   const jobId = `job-${Date.now()}`;
-  const newJob: StoredJobApplication = {
+  const newJob: JobApplication = {
     id: jobId,
-    title: extracted.title,
     company: extracted.company,
+    position: extracted.title, // map title -> position
+    location: extracted.location,
     url: extracted.url,
-    salary: extracted.salary,
+    source: (extracted.source as JobSource) || "manual",
     status: "wishlist",
-    dateAdded: today,
-    updatedAt: today,
+    appliedDate: now,
+    updatedDate: now,
     notes: "Saved via page floating pill.",
+    salaryRange: extracted.salary,
+    currency: extracted.currency || undefined,
     snippet: extracted.snippet,
     checklist: [
       {
@@ -484,6 +469,15 @@ async function saveCurrentPageJob(): Promise<{
         done: false,
       },
     ],
+    timeline: [
+      {
+        id: `tl-${Date.now()}-1`,
+        label: "Saved via floating pill",
+        date: now,
+      },
+    ],
+    tags: [],
+    metadata: {},
   };
 
   await chrome.storage.local.set({ [storageKey]: [newJob, ...jobs] });

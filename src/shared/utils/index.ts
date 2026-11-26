@@ -3,7 +3,17 @@
  */
 
 import { v4 as uuidv4 } from "uuid";
-import { format, parseISO, isValid, differenceInDays, addDays } from "date-fns";
+import {
+  format,
+  parseISO,
+  isValid,
+  differenceInDays,
+  addDays,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  isSameDay,
+} from "date-fns";
 import type {
   JobApplication,
   JobApplicationInput,
@@ -543,4 +553,72 @@ export function multiSort<T>(
     }
     return 0;
   });
+}
+
+/* ==========================================================================
+   Date Picker Utilities
+   ========================================================================== */
+
+/** Get all dates in a given month as Date objects. */
+export function getMonthDays(year: number, month: number): Date[] {
+  const start = startOfMonth(new Date(year, month, 1));
+  const end = endOfMonth(new Date(year, month, 1));
+  return eachDayOfInterval({ start, end });
+}
+
+/** Short weekday names starting with Sunday. */
+export function getMonthWeekdays(): string[] {
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+}
+
+/** Check if a date is disabled relative to min/max bounds. */
+export function isDateDisabled(
+  date: Date,
+  minDate?: Date,
+  maxDate?: Date,
+): boolean {
+  if (minDate && date < startOfMonth(minDate)) return true;
+  if (maxDate && date > endOfMonth(maxDate)) return true;
+  return false;
+}
+
+/** Check if two dates are the same calendar day. */
+export function isDateSelected(date: Date, selected: Date | undefined): boolean {
+  return selected !== undefined && isSameDay(date, selected);
+}
+
+/** Check if a date is today. */
+export function isDateToday(date: Date): boolean {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() === today.getTime();
+}
+
+/** Parse an ISO date string into a Date, or undefined if invalid. */
+export function parseISODate(value?: string): Date | undefined {
+  if (!value) return undefined;
+  const d = parseISO(value);
+  return isValid(d) ? d : undefined;
+}
+
+/** Format a Date as YYYY-MM-DD for storage. */
+export function formatPickerDate(date: Date): string {
+  return format(date, "yyyy-MM-dd");
+}
+
+/** Format a Date as YYYY-MM-DDTHH:mm for storage. */
+export function formatPickerDateTime(date: Date): string {
+  return format(date, "yyyy-MM-dd'T'HH:mm");
+}
+
+/** Format a Date for human-readable display in the input field. */
+export function formatDateDisplay(
+  date: Date | string,
+  pattern = "MMM d, yyyy",
+): string {
+  const d = typeof date === "string" ? parseISO(date) : date;
+  if (!d || !isValid(d)) return "";
+  return format(d, pattern);
 }

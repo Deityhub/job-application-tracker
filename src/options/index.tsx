@@ -26,6 +26,7 @@ import {
   type Settings,
 } from "@shared/types";
 import { DEFAULT_SETTINGS, settingsStorage } from "@shared/storage";
+import { DatePicker, DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { formatDate, formatDateTime } from "@shared/utils";
 import {
@@ -58,8 +59,9 @@ function resolveStoredTheme(): ThemeMode {
 
 function applyStoredTheme(): void {
   chrome.storage.local.get(["theme", "jt_theme"], (result) => {
-    let theme: ThemeMode = (result.theme ||
-      result.jt_theme ||
+    const stored = result ?? {};
+    let theme: ThemeMode = (stored.theme ||
+      stored.jt_theme ||
       "light") as ThemeMode;
     if (theme === "system") {
       theme = window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -81,7 +83,7 @@ type LayoutMode = "table" | "board";
 type SortField = "company" | "position" | "status" | "appliedDate";
 
 function formatTodayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toISOString();
 }
 
 /** ISO datetime string (YYYY-MM-DDTHH:mm) for datetime-local inputs, in local time. */
@@ -89,6 +91,19 @@ function formatNowISO(): string {
   const now = new Date();
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+/** Extract YYYY-MM-DD from an ISO datetime string for <input type="date">. */
+function isoToDate(iso: string | undefined): string {
+  if (!iso) return "";
+  return iso.slice(0, 10);
+}
+
+/** Convert ISO datetime to YYYY-MM-DDTHH:MM for <input type="datetime-local">. */
+function isoToDatetimeLocal(iso: string | undefined): string {
+  if (!iso) return "";
+  // Take first 16 chars (YYYY-MM-DDTHH:MM)
+  return iso.slice(0, 16);
 }
 
 /* ==========================================================================
@@ -120,6 +135,10 @@ const BrandIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
   </svg>
 );
 
+const DOC_DEFAULT = {
+  type: "resume" as DocumentType,
+}
+
 /* ==========================================================================
    Options Dashboard Application Component
    ========================================================================== */
@@ -141,6 +160,23 @@ const OptionsApp: React.FC = () => {
 
   // Job Detail Overlay State (side overlay — does not compress board/table)
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+
+  // Update URL with/without jobId without causing a page reload
+  const updateUrlJobId = useCallback((jobId: string | null) => {
+    const url = new URL(window.location.href);
+    if (jobId) {
+      url.searchParams.set("jobId", jobId);
+    } else {
+      url.searchParams.delete("jobId");
+    }
+    window.history.replaceState({}, "", url.toString());
+  }, []);
+
+  // Wrapper around setSelectedJobId that also updates the URL
+  const setSelectedJobIdWithUrl = useCallback((jobId: string | null) => {
+    setSelectedJobId(jobId);
+    updateUrlJobId(jobId);
+  }, [updateUrlJobId]);
   const [readerNotes, setReaderNotes] = useState<string>("");
   const [readerSnippet, setReaderSnippet] = useState<string>("");
   const [newCheckText, setNewCheckText] = useState<string>("");
@@ -169,7 +205,7 @@ const OptionsApp: React.FC = () => {
   >({});
   const [editDocumentDraft, setEditDocumentDraft] = useState<
     Partial<JobDocument>
-  >({});
+  >(DOC_DEFAULT);
   const [editingInterviewId, setEditingInterviewId] = useState<string | null>(
     null
   );
@@ -204,7 +240,7 @@ const OptionsApp: React.FC = () => {
 
     async function loadInitialData() {
       try {
-        const all = await chrome.storage.local.get(null);
+        const all = (await chrome.storage.local.get(null)) ?? {};
         if (!isMounted) return;
 
         const rawJobs = Array.isArray(all.jobApplications)
@@ -236,6 +272,10 @@ const OptionsApp: React.FC = () => {
           rawJobs.some((j: JobApplication) => j.id === requestedId)
         ) {
           setSelectedJobId(requestedId);
+          updateUrlJobId(requestedId);
+        } else if (requestedId) {
+          // Job ID in URL but job doesn't exist - clean up URL
+          updateUrlJobId(null);
         }
       } catch (err) {
         console.error("[JobTracker Options] Failed to load storage:", err);
@@ -275,6 +315,7 @@ const OptionsApp: React.FC = () => {
       isMounted = false;
       chrome.storage.onChanged.removeListener(handleStorageChange);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const persistJobs = useCallback(async (nextJobs: JobApplication[]) => {
@@ -307,12 +348,12 @@ const OptionsApp: React.FC = () => {
         location: selectedJob.location,
         url: selectedJob.url,
         source: selectedJob.source,
-        appliedDate: selectedJob.appliedDate,
+        appliedDate: isoToDate(selectedJob.appliedDate),
         salaryRange: selectedJob.salaryRange,
         contactPerson: selectedJob.contactPerson,
         contactEmail: selectedJob.contactEmail,
-        followUpDate: selectedJob.followUpDate,
-        interviewDate: selectedJob.interviewDate,
+        followUpDate: isoToDate(selectedJob.followUpDate),
+        interviewDate: isoToDatetimeLocal(selectedJob.interviewDate),
       });
       setEditInterviews(selectedJob.interviews || []);
       setEditDocuments(selectedJob.documents || []);
@@ -325,7 +366,7 @@ const OptionsApp: React.FC = () => {
       setEditingInterviewId(null);
       setEditingDocumentId(null);
       setEditInterviewDraft({});
-      setEditDocumentDraft({});
+      setEditDocumentDraft(DOC_DEFAULT);
     }
   }, [selectedJob, isEditMode]);
 
@@ -386,7 +427,7 @@ const OptionsApp: React.FC = () => {
         } else if (isAddOpen) {
           setIsAddOpen(false);
         } else if (selectedJobId) {
-          setSelectedJobId(null);
+          setSelectedJobIdWithUrl(null);
         }
         return;
       }
@@ -403,17 +444,18 @@ const OptionsApp: React.FC = () => {
         if (e.key === "ArrowDown") {
           const nextIdx =
             currentIndex < filteredJobs.length - 1 ? currentIndex + 1 : 0;
-          setSelectedJobId(filteredJobs[nextIdx].id);
+          setSelectedJobIdWithUrl(filteredJobs[nextIdx].id);
         } else {
           const prevIdx =
             currentIndex > 0 ? currentIndex - 1 : filteredJobs.length - 1;
-          setSelectedJobId(filteredJobs[prevIdx].id);
+          setSelectedJobIdWithUrl(filteredJobs[prevIdx].id);
         }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmDeleteId, isAddOpen, selectedJobId, filteredJobs]);
 
   /* ========================================================================
@@ -464,11 +506,12 @@ const OptionsApp: React.FC = () => {
     };
 
     await persistJobs([created, ...jobs]);
-    setSelectedJobId(created.id);
+    setSelectedJobIdWithUrl(created.id);
     setNewTitle("");
     setNewCompany("");
     setNewSalary("");
     setNewUrl("");
+    setNewCurrency("USD");
     setIsAddOpen(false);
     showToast(`Added ${created.company} — ${created.position}`);
   };
@@ -560,11 +603,20 @@ const OptionsApp: React.FC = () => {
   const handleSaveEditForm = async () => {
     if (!selectedJob) return;
     const today = formatTodayISO();
+
+    // Convert date-only strings to full ISO timestamps for storage
+    const formWithTimestamps = {
+      ...editForm,
+      appliedDate: editForm.appliedDate ? new Date(editForm.appliedDate + "T00:00:00").toISOString() : undefined,
+      followUpDate: editForm.followUpDate ? new Date(editForm.followUpDate + "T00:00:00").toISOString() : undefined,
+      interviewDate: editForm.interviewDate ? new Date(editForm.interviewDate).toISOString() : undefined,
+    };
+
     const updated = jobs.map((job) =>
       job.id === selectedJob.id
         ? {
             ...job,
-            ...editForm,
+            ...formWithTimestamps,
             interviews: editInterviews,
             documents: editDocuments,
             tags: editTags,
@@ -584,8 +636,7 @@ const OptionsApp: React.FC = () => {
   };
 
   // Interview Management
-  const handleAddInterview = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddInterview = async () => {
     const title = editInterviewDraft.title;
     const date = editInterviewDraft.date;
     if (!title || !date) return;
@@ -648,11 +699,11 @@ const OptionsApp: React.FC = () => {
   };
 
   // Document Management
-  const handleAddDocument = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddDocument = async () => {
+    console.log("🚀 ~ handleAddDocument ~ editDocumentDraft:", editDocumentDraft)
     const type = editDocumentDraft.type;
-    const label = editDocumentDraft.label;
-    if (!type || !label) return;
+    const label = editDocumentDraft.label ?? '';
+    if (!type) return;
     const newDocument: JobDocument = {
       id: `doc-${Date.now()}`,
       type,
@@ -662,7 +713,7 @@ const OptionsApp: React.FC = () => {
       addedAt: formatTodayISO(),
     };
     setEditDocuments((prev) => [...prev, newDocument]);
-    setEditDocumentDraft({});
+    setEditDocumentDraft(DOC_DEFAULT);
   };
 
   const handleEditDocument = (document: JobDocument) => {
@@ -694,12 +745,12 @@ const OptionsApp: React.FC = () => {
       )
     );
     setEditingDocumentId(null);
-    setEditDocumentDraft({});
+    setEditDocumentDraft(DOC_DEFAULT);
   };
 
   const handleCancelDocumentEdit = () => {
     setEditingDocumentId(null);
-    setEditDocumentDraft({});
+    setEditDocumentDraft(DOC_DEFAULT);
   };
 
   const handleDeleteDocument = (documentId: string) => {
@@ -758,7 +809,7 @@ const OptionsApp: React.FC = () => {
     await persistJobs(remaining);
     setConfirmDeleteId(null);
     if (selectedJobId === jobId) {
-      setSelectedJobId(remaining[0]?.id || null);
+      setSelectedJobIdWithUrl(null);
     }
     showToast(`Deleted ${target?.company || "role"}`);
   };
@@ -1480,7 +1531,7 @@ const OptionsApp: React.FC = () => {
                           className={
                             job.id === selectedJobId ? "is-selected" : ""
                           }
-                          onClick={() => setSelectedJobId(job.id)}
+                          onClick={() => setSelectedJobIdWithUrl(job.id)}
                         >
                           <td>
                             <div className="table-company-cell">
@@ -1564,7 +1615,7 @@ const OptionsApp: React.FC = () => {
                               setDragOverStage(null);
                             }}
                             className={`board-card ${job.id === selectedJobId ? "is-selected" : ""}`}
-                            onClick={() => setSelectedJobId(job.id)}
+                            onClick={() => setSelectedJobIdWithUrl(job.id)}
                           >
                             <div className="board-card-company">
                               <span>{job.company}</span>
@@ -1605,7 +1656,7 @@ const OptionsApp: React.FC = () => {
                   <article
                     key={job.id}
                     className={`snippet-card ${job.id === selectedJobId ? "is-selected" : ""}`}
-                    onClick={() => setSelectedJobId(job.id)}
+                    onClick={() => setSelectedJobIdWithUrl(job.id)}
                   >
                     <div className="snippet-card-top">
                       <div>
@@ -1641,7 +1692,7 @@ const OptionsApp: React.FC = () => {
           <div
             className={`job-detail-backdrop ${selectedJob ? "is-open" : ""}`}
             role="presentation"
-            onClick={() => setSelectedJobId(null)}
+            onClick={() => setSelectedJobIdWithUrl(null)}
           />
           <aside
             className="job-detail-panel"
@@ -1691,7 +1742,7 @@ const OptionsApp: React.FC = () => {
                   className="job-detail-close-btn"
                   title="Close detail overlay (Esc)"
                   aria-label="Close details overlay"
-                  onClick={() => setSelectedJobId(null)}
+                  onClick={() => setSelectedJobIdWithUrl(null)}
                 >
                   <XIcon size={16} strokeWidth={2} />
                 </button>
@@ -1759,9 +1810,13 @@ const OptionsApp: React.FC = () => {
                       {isEditMode
                         ? editForm.salaryRange
                         : selectedJob.salaryRange}
-                      {` ${
-                        isEditMode ? editForm.currency : selectedJob.currency
-                      }`}
+                      {isEditMode
+                        ? editForm.currency
+                          ? ` ${editForm.currency}`
+                          : ""
+                        : selectedJob.currency
+                        ? ` ${selectedJob.currency}`
+                        : ""}
                     </span>
                   )}
                 </div>
@@ -1819,20 +1874,14 @@ const OptionsApp: React.FC = () => {
                         </select>
                       </div>
                       <div className="jt-field">
-                        <label
-                          className="jt-label"
-                          htmlFor="jt-edit-appliedDate"
-                        >
-                          Applied Date
-                        </label>
-                        <input
+                        <DatePicker
                           id="jt-edit-appliedDate"
-                          type="date"
-                          className="jt-input"
                           value={editForm.appliedDate || ""}
-                          onChange={(e) =>
-                            handleEditFormChange("appliedDate", e.target.value)
+                          onChange={(v) =>
+                            handleEditFormChange("appliedDate", v)
                           }
+                          label="Applied Date"
+                          placeholder="Select a date"
                         />
                       </div>
                       <div className="jt-field">
@@ -1924,40 +1973,25 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <label
-                          className="jt-label"
-                          htmlFor="jt-edit-followUpDate"
-                        >
-                          Follow-Up Date
-                        </label>
-                        <input
+                        <DatePicker
                           id="jt-edit-followUpDate"
-                          type="date"
-                          className="jt-input"
                           value={editForm.followUpDate || ""}
-                          onChange={(e) =>
-                            handleEditFormChange("followUpDate", e.target.value)
+                          onChange={(v) =>
+                            handleEditFormChange("followUpDate", v)
                           }
+                          label="Follow-Up Date"
+                          placeholder="Select a date"
                         />
                       </div>
                       <div className="jt-field">
-                        <label
-                          className="jt-label"
-                          htmlFor="jt-edit-interviewDate"
-                        >
-                          Next Interview Date
-                        </label>
-                        <input
+                        <DateTimePicker
                           id="jt-edit-interviewDate"
-                          type="datetime-local"
-                          className="jt-input"
                           value={editForm.interviewDate || ""}
-                          onChange={(e) =>
-                            handleEditFormChange(
-                              "interviewDate",
-                              e.target.value
-                            )
+                          onChange={(v) =>
+                            handleEditFormChange("interviewDate", v)
                           }
+                          label="Next Interview Date"
+                          placeholder="Select date & time"
                         />
                       </div>
                     </div>
@@ -2152,26 +2186,20 @@ const OptionsApp: React.FC = () => {
                                   className="jt-field"
                                   style={{ marginBottom: 0 }}
                                 >
-                                  <label
-                                    className="jt-label"
-                                    htmlFor={`jt-int-date-${interview.id}`}
-                                  >
-                                    Date & Time
-                                  </label>
-                                  <input
+                                  <DateTimePicker
                                     id={`jt-int-date-${interview.id}`}
-                                    type="datetime-local"
-                                    className="jt-input"
                                     value={
-                                      editInterviewDraft.date || interview.date
+                                      editInterviewDraft.date ||
+                                      interview.date
                                     }
-                                    onChange={(e) =>
+                                    onChange={(v) =>
                                       setEditInterviewDraft({
                                         ...editInterviewDraft,
-                                        date: e.target.value,
+                                        date: v,
                                       })
                                     }
-                                    required
+                                    label="Date & Time"
+                                    placeholder="Select date & time"
                                   />
                                 </div>
                               </div>
@@ -2423,8 +2451,7 @@ const OptionsApp: React.FC = () => {
                           )}
                         </div>
                       ))}
-                      <form
-                        onSubmit={handleAddInterview}
+                      <div
                         style={{
                           borderTop: "1px dashed var(--border-subtle)",
                           paddingTop: "12px",
@@ -2469,24 +2496,17 @@ const OptionsApp: React.FC = () => {
                             />
                           </div>
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label
-                              className="jt-label"
-                              htmlFor="jt-new-int-date"
-                            >
-                              Date & Time
-                            </label>
-                            <input
+                            <DateTimePicker
                               id="jt-new-int-date"
-                              type="datetime-local"
-                              className="jt-input"
                               value={editInterviewDraft.date || ""}
-                              onChange={(e) =>
+                              onChange={(v) =>
                                 setEditInterviewDraft({
                                   ...editInterviewDraft,
-                                  date: e.target.value,
+                                  date: v,
                                 })
                               }
-                              required
+                              label="Date & Time"
+                              placeholder="Select date & time"
                             />
                           </div>
                         </div>
@@ -2594,12 +2614,13 @@ const OptionsApp: React.FC = () => {
                           />
                         </div>
                         <button
-                          type="submit"
+                          type="button"
                           className="jt-btn jt-btn--primary jt-btn--sm"
+                          onClick={handleAddInterview}
                         >
                           Add Interview
                         </button>
-                      </form>
+                      </div>
                     </div>
 
                     {/* Document Management */}
@@ -2861,7 +2882,7 @@ const OptionsApp: React.FC = () => {
                                     color: "var(--accent-primary)",
                                   }}
                                 >
-                                  Open Document ↗
+                                  Open ↗
                                 </a>
                               )}
                               {document.fileName && (
@@ -2879,8 +2900,7 @@ const OptionsApp: React.FC = () => {
                           )}
                         </div>
                       ))}
-                      <form
-                        onSubmit={handleAddDocument}
+                      <div
                         style={{
                           borderTop: "1px dashed var(--border-subtle)",
                           paddingTop: "12px",
@@ -2913,7 +2933,7 @@ const OptionsApp: React.FC = () => {
                             <select
                               id="jt-new-doc-type"
                               className="jt-select"
-                              value={editDocumentDraft.type || "resume"}
+                              value={editDocumentDraft.type}
                               onChange={(e) =>
                                 setEditDocumentDraft({
                                   ...editDocumentDraft,
@@ -3003,12 +3023,13 @@ const OptionsApp: React.FC = () => {
                           </div>
                         </div>
                         <button
-                          type="submit"
+                          type="button"
                           className="jt-btn jt-btn--primary jt-btn--sm"
+                          onClick={handleAddDocument}
                         >
                           Add Document
                         </button>
-                      </form>
+                      </div>
                     </div>
 
                     {/* Milestone Checklist */}
@@ -3388,7 +3409,7 @@ const OptionsApp: React.FC = () => {
                                   color: "var(--accent-primary)",
                                 }}
                               >
-                                Open Document ↗
+                                Open ↗
                               </a>
                             )}
                             {document.fileName && (

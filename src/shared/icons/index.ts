@@ -18,6 +18,8 @@ export { CheckCircle2 as CheckCircle } from "lucide-react";
 export { Plus } from "lucide-react";
 export { Minus } from "lucide-react";
 export { ChevronDown } from "lucide-react";
+export { ChevronLeft } from "lucide-react";
+export { ChevronRight } from "lucide-react";
 export { ChevronUp } from "lucide-react";
 export { ArrowRight } from "lucide-react";
 export { Link as LinkExternal } from "lucide-react";

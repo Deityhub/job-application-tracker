@@ -48,14 +48,14 @@ function normalizeJobUrl(rawUrl: string): string {
 }
 
 function formatTodayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toISOString();
 }
 
 async function getStoredJobs(): Promise<{
   storageKey: string;
   jobs: JobApplication[];
 }> {
-  const all = await chrome.storage.local.get(null);
+  const all = (await chrome.storage.local.get(null)) ?? {};
   const detectedKey = "jobApplications";
   const rawJobs = Array.isArray(all[detectedKey]) ? all[detectedKey] : [];
   const jobs: JobApplication[] = rawJobs as JobApplication[];
@@ -271,7 +271,7 @@ async function cancelReminderAlarm(reminderId: string): Promise<void> {
 
 /** Re-schedule all pending reminders from storage (called on install/startup). */
 async function rescheduleAllReminders(): Promise<void> {
-  const data = await chrome.storage.local.get("reminders");
+  const data = (await chrome.storage.local.get("reminders")) ?? {};
   const reminders: Reminder[] = Array.isArray(data.reminders)
     ? data.reminders
     : [];
@@ -286,7 +286,7 @@ async function rescheduleAllReminders(): Promise<void> {
 
 /** Update toolbar badge title with open reminder count. */
 async function refreshReminderBadge(): Promise<void> {
-  const data = await chrome.storage.local.get("reminders");
+  const data = (await chrome.storage.local.get("reminders")) ?? {};
   const reminders: Reminder[] = Array.isArray(data.reminders)
     ? data.reminders
     : [];
@@ -361,7 +361,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
   const reminderId = alarm.name.replace(ALARM_REMINDER_PREFIX, "");
 
-  const data = await chrome.storage.local.get("reminders");
+  const data = (await chrome.storage.local.get("reminders")) ?? {};
   const reminders: Reminder[] = Array.isArray(data.reminders)
     ? data.reminders
     : [];
@@ -385,7 +385,7 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
   if (!notificationId.startsWith("reminder-")) return;
   const reminderId = notificationId.replace("reminder-", "");
 
-  const data = await chrome.storage.local.get("reminders");
+  const data = (await chrome.storage.local.get("reminders")) ?? {};
   const reminders: Reminder[] = Array.isArray(data.reminders)
     ? data.reminders
     : [];
@@ -400,7 +400,7 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
    Reminder Notification Helper
    ========================================================================== */
 async function sendReminderNotification(reminder: Reminder): Promise<void> {
-  const settings = await chrome.storage.local.get("settings");
+  const settings = (await chrome.storage.local.get("settings")) ?? {};
   if (settings.settings?.showNotifications === false) return;
 
   const notificationId = `reminder-${reminder.id}`;
