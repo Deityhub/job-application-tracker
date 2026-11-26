@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, initial-scale=1.0" />
+  <title>Job Tracker — Screenshot 2: Options Dashboard (1280×800)</title>
+  <style>
+    /* ==========================================================================
+       Exact Design Tokens from src/shared/design-tokens.css (Editorial Daylight)
+       ========================================================================== */
+    :root,
+    [data-theme="light"] {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-hover: #f8fafc;
+      --bg-active: #eef2f6;
+
+      --border-subtle: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --text-inverse: #ffffff;
+
+      --accent-primary: #10b981;
+      --accent-soft: #ecfdf5;
+      --accent-text: #065f46;
+
+      --status-saved-bg: #f1f5f9;
+      --status-saved-fg: #334155;
+      --status-saved-border: #cbd5e1;
+
+      --status-applied-bg: #eef2ff;
+      --status-applied-fg: #3730a3;
+      --status-applied-border: #c7d2fe;
+
+      --status-interview-bg: #fffbeb;
+      --status-interview-fg: #92400e;
+      --status-interview-border: #fde68a;
+
+      --status-offer-bg: #ecfdf5;
+      --status-offer-fg: #065f46;
+      --status-offer-border: #a7f3d0;
+
+      --status-rejected-bg: #fef2f2;
+      --status-rejected-fg: #991b1b;
+      --status-rejected-border: #fecaca;
+
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-pill: 9999px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 1280px;
+      height: 800px;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-primary);
+      background: var(--bg-canvas);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Browser Header */
+    .browser-frame {
+      width: 1280px;
+      height: 800px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .browser-tabbar {
+      height: 36px;
+      background: #dee1e6;
+      display: flex;
+      align-items: flex-end;
+      padding: 0 14px;
+      gap: 10px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      height: 36px;
+      margin-right: 6px;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+
+    .dot-close {
+      background: #ff5f57;
+    }
+
+    .dot-min {
+      background: #febc2e;
+    }
+
+    .dot-max {
+      background: #28c840;
+    }
+
+    .browser-tab {
+      height: 29px;
+      background: var(--bg-surface);
+      border-radius: 8px 8px 0 0;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      min-width: 230px;
+    }
+
+    .browser-navbar {
+      height: 40px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 10px;
+    }
+
+    .omnibox {
+      flex: 1;
+      height: 28px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-pill);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       Exact Options Dashboard Shell (src/options/index.tsx)
+       ========================================================================== */
+    .options-shell {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 244px 1fr;
+      overflow: hidden;
+      background: var(--bg-canvas);
+    }
+
+    /* 1. Left Navigation Sidebar */
+    .options-sidebar {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 14px;
+    }
+
+    .sidebar-brand-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .sidebar-brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+    }
+
+    .sidebar-section-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 0 10px 6px;
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sidebar-nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+    }
+
+    .sidebar-nav-item.is-active {
+      background: var(--bg-active);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .sidebar-nav-label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .sidebar-nav-icon {
+      display: inline-flex;
+      color: var(--text-muted);
+    }
+
+    .sidebar-nav-item.is-active .sidebar-nav-icon {
+      color: var(--accent-primary);
+    }
+
+    .sidebar-nav-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    /* Sidebar Footer Pipeline Snapshot */
+    .sidebar-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 14px;
+    }
+
+    .sidebar-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 0 4px;
+    }
+
+    .sidebar-stat-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 10px;
+    }
+
+    .sidebar-stat-val {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .sidebar-stat-val--accent {
+      color: var(--accent-primary);
+    }
+
+    .sidebar-stat-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* 2. Center Main Workspace Pane */
+    .options-main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .options-topbar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .options-heading {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .options-subtitle {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .options-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .jt-search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 256px;
+    }
+
+    .jt-search-icon {
+      position: absolute;
+      left: 10px;
+      color: var(--text-muted);
+      display: inline-flex;
+    }
+
+    .jt-search-wrap .jt-input {
+      width: 100%;
+      padding: 6px 38px 6px 30px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      font-size: 12.5px;
+      color: var(--text-primary);
+    }
+
+    .jt-kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+    }
+
+    .jt-search-kbd {
+      position: absolute;
+      right: 8px;
+    }
+
+    .jt-segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      padding: 3px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .jt-segmented-btn {
+      border: none;
+      background: transparent;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-radius: var(--radius-sm);
+    }
+
+    .jt-segmented-btn.is-active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .jt-btn--primary {
+      background: var(--accent-primary);
+      border: 1px solid var(--accent-primary);
+      color: #ffffff;
+      border-radius: var(--radius-md);
+      padding: 6px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    /* Workspace Content */
+    .options-content {
+      padding: 18px 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .options-filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .options-filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .jt-filter-chip {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border-radius: var(--radius-pill);
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .jt-filter-chip.is-active {
+      background: var(--text-primary);
+      border-color: var(--text-primary);
+      color: var(--text-inverse);
+      font-weight: 600;
+    }
+
+    .options-result-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Applications Table */
+    .options-table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .jt-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    .jt-table th {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 10px 16px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.01em;
+    }
+
+    .jt-table td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    .jt-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .jt-table tbody tr.is-selected {
+      background: var(--bg-active);
+    }
+
+    .table-company-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .jt-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .table-role-title {
+      font-weight: 600;
+      color: var(--text-primary);
+      font-size: 13.5px;
+    }
+
+    .table-role-sub {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Exact Status Pills from design-tokens.css */
+    .jt-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .jt-pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .jt-pill[data-status="wishlist"] {
+      background: var(--status-saved-bg);
+      color: var(--status-saved-fg);
+      border-color: var(--status-saved-border);
+    }
+
+    .jt-pill[data-status="applied"],
+    .jt-pill[data-status="screening"] {
+      background: var(--status-applied-bg);
+      color: var(--status-applied-fg);
+      border-color: var(--status-applied-border);
+    }
+
+    .jt-pill[data-status="interviewing"] {
+      background: var(--status-interview-bg);
+      color: var(--status-interview-fg);
+      border-color: var(--status-interview-border);
+    }
+
+    .jt-pill[data-status="offer"] {
+      background: var(--status-offer-bg);
+      color: var(--status-offer-fg);
+      border-color: var(--status-offer-border);
+    }
+
+    .jt-pill[data-status="rejected"] {
+      background: var(--status-rejected-bg);
+      color: var(--status-rejected-fg);
+      border-color: var(--status-rejected-border);
+    }
+
+    .jt-mono {
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="browser-frame">
+    <!-- Browser Window Header -->
+    <div class="browser-tabbar">
+      <div class="traffic-lights">
+        <span class="dot dot-close"></span>
+        <span class="dot dot-min"></span>
+        <span class="dot dot-max"></span>
+      </div>
+      <div class="browser-tab">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 300 300" fill="none">
+          <defs>
+            <linearGradient id="bg-grad" x1="24" y1="24" x2="276" y2="276" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#232b32" />
+              <stop offset="100%" stop-color="#232b32" />
+            </linearGradient>
+          </defs>
+          <rect x="20" y="20" width="260" height="260" rx="64" fill="url(#bg-grad)" />
+          <rect x="21" y="21" width="258" height="258" rx="63" stroke="#FFFFFF" stroke-opacity="0.16"
+            stroke-width="2" />
+          <g transform="translate(66, 66) scale(7)" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" fill="none">
+            <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6" />
+            <path d="M11 20H6.5A3.5 3.5 0 0 1 3 16.5v-7A3.5 3.5 0 0 1 6.5 6h11A3.5 3.5 0 0 1 21 9.5V11" />
+            <circle cx="17" cy="17" r="4.5" />
+            <path d="M17 15v2.2l1.5 1" />
+          </g>
+        </svg>
+        <span>Job Tracker — Dashboard</span>
+      </div>
+    </div>
+
+    <div class="browser-navbar">
+      <div style="display: flex; gap: 8px; color: var(--text-muted); font-size: 14px;">
+        <span>←</span><span>→</span><span>↻</span>
+      </div>
+      <div class="omnibox">
+        <span>chrome-extension://job-tracker/src/options/index.html</span>
+      </div>
+    </div>
+
+    <!-- Exact Options Dashboard Shell (src/options/index.tsx) -->
+    <div class="options-shell">
+      <!-- Left Sidebar -->
+      <aside class="options-sidebar">
+        <div class="sidebar-top">
+          <div class="sidebar-brand">
+            <div class="sidebar-brand-left">
+              <!-- Option 3 Selected Brand Icon -->
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 300 300" fill="none">
+                <defs>
+                  <linearGradient id="bg-grad" x1="24" y1="24" x2="276" y2="276" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#232b32" />
+                    <stop offset="100%" stop-color="#232b32" />
+                  </linearGradient>
+                </defs>
+                <rect x="20" y="20" width="260" height="260" rx="64" fill="url(#bg-grad)" />
+                <rect x="21" y="21" width="258" height="258" rx="63" stroke="#FFFFFF" stroke-opacity="0.16"
+                  stroke-width="2" />
+                <g transform="translate(66, 66) scale(7)" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" fill="none">
+                  <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6" />
+                  <path d="M11 20H6.5A3.5 3.5 0 0 1 3 16.5v-7A3.5 3.5 0 0 1 6.5 6h11A3.5 3.5 0 0 1 21 9.5V11" />
+                  <circle cx="17" cy="17" r="4.5" />
+                  <path d="M17 15v2.2l1.5 1" />
+                </g>
+              </svg>
+              <span class="sidebar-brand-title">Job Tracker</span>
+            </div>
+            <span style="color: var(--text-secondary); display: inline-flex;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            </span>
+          </div>
+
+          <nav class="sidebar-nav">
+            <div class="sidebar-section-label">Workspace</div>
+
+            <button type="button" class="sidebar-nav-item is-active">
+              <span class="sidebar-nav-label">
+                <span class="sidebar-nav-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                    <path d="M3 9h18M9 21V9" />
+                  </svg>
+                </span>
+                <span>All Applications</span>
+              </span>
+              <span class="sidebar-nav-count">14</span>
+            </button>
+
+            <button type="button" class="sidebar-nav-item">
+              <span class="sidebar-nav-label">
+                <span class="sidebar-nav-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                  </svg>
+                </span>
+                <span>Interviews</span>
+              </span>
+              <span class="sidebar-nav-count">3</span>
+            </button>
+
+            <button type="button" class="sidebar-nav-item">
+              <span class="sidebar-nav-label">
+                <span class="sidebar-nav-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path
+                      d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z" />
+                    <path
+                      d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z" />
+                  </svg>
+                </span>
+                <span>Saved Snippets</span>
+              </span>
+              <span class="sidebar-nav-count">5</span>
+            </button>
+
+            <button type="button" class="sidebar-nav-item">
+              <span class="sidebar-nav-label">
+                <span class="sidebar-nav-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3" />
+                    <path
+                      d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                  </svg>
+                </span>
+                <span>Settings &amp; Theme</span>
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Bottom Pipeline Snapshot -->
+        <div class="sidebar-footer">
+          <div class="sidebar-section-label">Pipeline Snapshot</div>
+          <div class="sidebar-stats-grid">
+            <div class="sidebar-stat-card">
+              <div class="sidebar-stat-val">14</div>
+              <div class="sidebar-stat-lbl">Total Tracked</div>
+            </div>
+            <div class="sidebar-stat-card">
+              <div class="sidebar-stat-val sidebar-stat-val--accent">11</div>
+              <div class="sidebar-stat-lbl">Active Roles</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace Pane -->
+      <main class="options-main">
+        <header class="options-topbar">
+          <div>
+            <h1 class="options-heading">All Applications</h1>
+            <span class="options-subtitle">Track every role, stage, and note in one editorial workspace</span>
+          </div>
+
+          <div class="options-toolbar">
+            <div class="jt-search-wrap">
+              <span class="jt-search-icon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+              </span>
+              <input type="search" class="jt-input" placeholder="Search company, role, notes..." readonly />
+              <kbd class="jt-kbd jt-search-kbd">⌘K</kbd>
+            </div>
+
+            <div class="jt-segmented">
+              <button type="button" class="jt-segmented-btn is-active">Table</button>
+              <button type="button" class="jt-segmented-btn">Board</button>
+            </div>
+
+            <button type="button" class="jt-btn--primary">+ Add Role</button>
+          </div>
+        </header>
+
+        <div class="options-content">
+          <!-- Filter Bar -->
+          <div class="options-filter-bar">
+            <div class="options-filter-chips">
+              <button type="button" class="jt-filter-chip is-active">All</button>
+              <button type="button" class="jt-filter-chip">Wishlist</button>
+              <button type="button" class="jt-filter-chip">Applied</button>
+              <button type="button" class="jt-filter-chip">Screening</button>
+              <button type="button" class="jt-filter-chip">Interviewing</button>
+              <button type="button" class="jt-filter-chip">Offer</button>
+              <button type="button" class="jt-filter-chip">Rejected</button>
+              <button type="button" class="jt-filter-chip">Withdrawn</button>
+              <button type="button" class="jt-filter-chip">Ghosted</button>
+            </div>
+
+            <div class="options-result-meta">
+              <span>Showing <strong>14</strong> roles</span>
+              <span><kbd class="jt-kbd">↑</kbd> <kbd class="jt-kbd">↓</kbd> navigate</span>
+            </div>
+          </div>
+
+          <!-- Applications Table -->
+          <div class="options-table-wrap">
+            <table class="jt-table">
+              <thead>
+                <tr>
+                  <th>Company ↕</th>
+                  <th>Role ↕</th>
+                  <th>Stage ↕</th>
+                  <th>Date Saved ↓</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="is-selected">
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">S</span>
+                      <span>Scento</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Staff Full-Stack Engineer</div>
+                    <div class="table-role-sub">€140k – €185k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="interviewing">
+                      <span class="jt-pill-dot"></span>Interviewing
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 26, 2026</td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">L</span>
+                      <span>Linear</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Senior Product Engineer</div>
+                    <div class="table-role-sub">$195k – $235k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="offer">
+                      <span class="jt-pill-dot"></span>Offer
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 24, 2026</td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">V</span>
+                      <span>Vercel</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Staff Frontend Infrastructure Engineer</div>
+                    <div class="table-role-sub">$210k – $245k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="applied">
+                      <span class="jt-pill-dot"></span>Applied
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 22, 2026</td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">R</span>
+                      <span>Raycast</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Desktop &amp; Extensions Engineer</div>
+                    <div class="table-role-sub">£135k – £165k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="screening">
+                      <span class="jt-pill-dot"></span>Screening
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 19, 2026</td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">S</span>
+                      <span>Stripe</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Staff Engineer, Developer Productivity</div>
+                    <div class="table-role-sub">$225k – $260k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="interviewing">
+                      <span class="jt-pill-dot"></span>Interviewing
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 16, 2026</td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">F</span>
+                      <span>Figma</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Software Engineer, Multiplayer Sync</div>
+                    <div class="table-role-sub">$205k – $240k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="wishlist">
+                      <span class="jt-pill-dot"></span>Wishlist
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 14, 2026</td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="table-company-cell">
+                      <span class="jt-avatar">S</span>
+                      <span>Supabase</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="table-role-title">Full-Stack Dashboard Engineer</div>
+                    <div class="table-role-sub">$175k – $205k</div>
+                  </td>
+                  <td>
+                    <span class="jt-pill" data-status="applied">
+                      <span class="jt-pill-dot"></span>Applied
+                    </span>
+                  </td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 11, 2026</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+
+</html>

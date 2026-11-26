@@ -1,0 +1,70 @@
+name: Update Public Gist (Privacy Policy)
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'privacy.md'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'privacy.md'
+
+jobs:
+  update-gist:
+    name: Update public gist with latest privacy.md
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate privacy.md is non-empty
+        run: |
+          if [ ! -s privacy.md ]; then
+            echo "::error::privacy.md is empty"
+            exit 1
+          fi
+          echo "privacy.md is present and non-empty"
+
+      - name: Check if gist secrets are configured
+        id: check-secrets
+        run: |
+          if [ -z "${GIST_ID}" ] || [ -z "${GIST_TOKEN}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Gist secrets not configured — skipping gist update."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Gist secrets configured — proceeding with gist update."
+          fi
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GITHUB_TOKEN: ${{ secrets.GIST_TOKEN }}
+
+      - name: Update public gist
+        if: steps.check-secrets.outputs.skip == 'false'
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GITHUB_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const content = fs.readFileSync('privacy.md', 'utf8');
+            const body = JSON.stringify({ files: { 'privacy.md': { content } } });
+            fs.writeFileSync('/tmp/gist-body.json', body);
+          "
+
+          RESPONSE=$(curl -s -X PATCH "https://api.github.com/gists/${GIST_ID}" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/gist-body.json)
+
+          echo "$RESPONSE" | tee /tmp/gist-response.json
+
+          if echo "$RESPONSE" | grep -q '"id"'; then
+            echo "Gist updated successfully."
+          else
+            echo "::error::Failed to update gist."
+            echo "$RESPONSE"
+            exit 1
+          fi
