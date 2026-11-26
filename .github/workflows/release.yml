@@ -45,6 +45,9 @@ jobs:
           npm run build
           npm run build:firefox
 
+      - name: Generate reviewable source package
+        run: ./store/source.sh
+
       - name: Create zip assets
         id: zips
         run: |
@@ -54,7 +57,7 @@ jobs:
           cd ../..
           echo "chrome_zip=job-tracker-chrome-${VERSION}.zip" >> "$GITHUB_OUTPUT"
           echo "firefox_zip=job-tracker-firefox-${VERSION}.zip" >> "$GITHUB_OUTPUT"
-          ls -la *.zip
+          ls -la *.zip store/source.zip
 
       - name: Tag the release
         run: |
@@ -77,6 +80,7 @@ jobs:
             ### Assets
             - `job-tracker-chrome-${{ steps.version.outputs.version }}.zip` — Chrome / Edge (Manifest V3)
             - `job-tracker-firefox-${{ steps.version.outputs.version }}.zip` — Firefox Add-on
+            - `source.zip` — Non-minified source code for store review
 
             ### Install
             Chrome/Edge: Load unpacked from `dist/chrome` (Developer mode).  
@@ -86,3 +90,4 @@ jobs:
           files: |
             ${{ steps.zips.outputs.chrome_zip }}
             ${{ steps.zips.outputs.firefox_zip }}
+            store/source.zip
