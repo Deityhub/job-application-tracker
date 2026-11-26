@@ -21,6 +21,7 @@ import {
 } from "@shared/types";
 import type { Reminder } from "@shared/storage";
 import { formatDate, formatDateTime } from "@shared/utils";
+import { DatePicker, DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { Sun, Moon, X as XIcon } from "@shared/icons";
 
@@ -40,9 +41,13 @@ function resolveStoredTheme(): ThemeMode {
 function applyStoredTheme(): void {
   chrome.storage.local.get(["theme", "jt_theme"], (result) => {
     const stored = result ?? {};
-    let theme: ThemeMode = (stored.theme || stored.jt_theme || "light") as ThemeMode;
+    let theme: ThemeMode = (stored.theme ||
+      stored.jt_theme ||
+      "light") as ThemeMode;
     if (theme === "system") {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
     }
     document.documentElement.setAttribute("data-theme", theme);
     sessionStorage.setItem("jt-theme", theme);
@@ -102,16 +107,16 @@ function normalizeJobUrl(rawUrl: string): string {
 
 function parseTabMetadata(
   tabTitle: string,
-  tabUrl: string,
+  tabUrl: string
 ): { title: string; company: string } {
   const cleaned = tabTitle
     .replace(
       /\s*\|\s*(LinkedIn|Wellfound|Greenhouse|Lever|Ashby|Workable|Indeed|Glassdoor).*$/i,
-      "",
+      ""
     )
     .replace(
       /\s*-\s*(LinkedIn|Wellfound|Greenhouse|Lever|Ashby|Workable|Indeed|Glassdoor).*$/i,
-      "",
+      ""
     )
     .trim();
 
@@ -211,7 +216,9 @@ const PopupApp: React.FC = () => {
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [salary, setSalary] = useState("");
-  const [currency, setCurrency] = useState<"USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD">("USD");
+  const [currency, setCurrency] = useState<
+    "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD"
+  >("USD");
   const [location, setLocation] = useState("");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
@@ -276,7 +283,8 @@ const PopupApp: React.FC = () => {
         setReminders(rawReminders as Reminder[]);
 
         const storedTheme = (allStorage.theme || allStorage.jt_theme) as
-          ThemeMode | undefined;
+          | ThemeMode
+          | undefined;
         if (
           storedTheme === "light" ||
           storedTheme === "dark" ||
@@ -327,7 +335,7 @@ const PopupApp: React.FC = () => {
     // Sync live if storage changes in background or options page
     const handleStorageChange = (
       changes: { [key: string]: chrome.storage.StorageChange },
-      areaName: string,
+      areaName: string
     ) => {
       if (areaName !== "local") return;
       if (changes.theme?.newValue) {
@@ -406,7 +414,7 @@ const PopupApp: React.FC = () => {
   // Save a brand-new job application
   const handleSaveNewJob = async (
     e: React.FormEvent,
-    status: JobStatus = "applied",
+    status: JobStatus = "applied"
   ) => {
     e.preventDefault();
     if (!title.trim() || !company.trim() || !url.trim()) return;
@@ -415,7 +423,9 @@ const PopupApp: React.FC = () => {
     const jobId = `job-${Date.now()}`;
 
     // Convert followUpDate from YYYY-MM-DD (date input) to full ISO timestamp
-    const followUpTimestamp = followUpDate ? new Date(followUpDate + "T00:00:00").toISOString() : undefined;
+    const followUpTimestamp = followUpDate
+      ? new Date(followUpDate + "T00:00:00").toISOString()
+      : undefined;
 
     const newEntry: JobApplication = {
       id: jobId,
@@ -459,7 +469,7 @@ const PopupApp: React.FC = () => {
   const handleUpdateStatus = async (jobId: string, nextStatus: JobStatus) => {
     const now = formatTodayISO();
     const updated = jobs.map((j) =>
-      j.id === jobId ? { ...j, status: nextStatus, updatedDate: now } : j,
+      j.id === jobId ? { ...j, status: nextStatus, updatedDate: now } : j
     );
     await persistJobs(updated);
     showToast(`Stage updated to ${STATUS_CONFIG[nextStatus].label}`);
@@ -471,7 +481,9 @@ const PopupApp: React.FC = () => {
     const now = formatTodayISO();
 
     // Convert dupFollowUpDate from YYYY-MM-DD (date input) to full ISO timestamp
-    const followUpTimestamp = dupFollowUpDate ? new Date(dupFollowUpDate + "T00:00:00").toISOString() : undefined;
+    const followUpTimestamp = dupFollowUpDate
+      ? new Date(dupFollowUpDate + "T00:00:00").toISOString()
+      : undefined;
 
     const updated = jobs.map((j) =>
       j.id === existingJob.id
@@ -487,7 +499,7 @@ const PopupApp: React.FC = () => {
             salaryRange: dupSalary.trim() || undefined,
             updatedDate: now,
           }
-        : j,
+        : j
     );
     await persistJobs(updated);
     showToast("Details updated");
@@ -514,7 +526,7 @@ const PopupApp: React.FC = () => {
     const updated = jobs.map((j) => {
       if (j.id !== existingJob.id) return j;
       const nextList = (j.checklist || []).map((item) =>
-        item.id === itemId ? { ...item, done: !item.done } : item,
+        item.id === itemId ? { ...item, done: !item.done } : item
       );
       return { ...j, checklist: nextList, updatedDate: now };
     });
@@ -564,7 +576,7 @@ const PopupApp: React.FC = () => {
   // Reminder handlers (separate from checklist)
   const handleToggleReminder = async (id: string) => {
     const updated = reminders.map((r) =>
-      r.id === id ? { ...r, dismissed: !r.dismissed } : r,
+      r.id === id ? { ...r, dismissed: !r.dismissed } : r
     );
     await persistReminders(updated);
   };
@@ -578,7 +590,7 @@ const PopupApp: React.FC = () => {
   const handleAddReminder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!existingJob) {
-      showToast("Open a tracked job first to add a reminder");
+      showToast("Open a tracked or saved job first to add a reminder");
       return;
     }
     const trimmed = newReminderText.trim();
@@ -782,15 +794,12 @@ const PopupApp: React.FC = () => {
                     />
                   </div>
                   <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-dup-followup">
-                      Follow-Up Date
-                    </label>
-                    <input
+                    <DatePicker
                       id="jt-dup-followup"
-                      type="date"
-                      className="jt-input"
                       value={dupFollowUpDate}
-                      onChange={(e) => setDupFollowUpDate(e.target.value)}
+                      onChange={(v) => setDupFollowUpDate(v ?? "")}
+                      label="Follow-Up Date"
+                      placeholder="Select a date"
                     />
                   </div>
                   <div className="jt-field">
@@ -1043,9 +1052,30 @@ const PopupApp: React.FC = () => {
                       id="jt-cap-currency"
                       className="jt-select"
                       value={currency}
-                      onChange={(e) => setCurrency(e.target.value as "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD")}
+                      onChange={(e) =>
+                        setCurrency(
+                          e.target.value as
+                            | "USD"
+                            | "EUR"
+                            | "GBP"
+                            | "JPY"
+                            | "CAD"
+                            | "AUD"
+                            | "INR"
+                            | "SGD"
+                        )
+                      }
                     >
-                      {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map((cur) => (
+                      {[
+                        "USD",
+                        "EUR",
+                        "GBP",
+                        "JPY",
+                        "CAD",
+                        "AUD",
+                        "INR",
+                        "SGD",
+                      ].map((cur) => (
                         <option key={cur} value={cur}>
                           {cur}
                         </option>
@@ -1114,19 +1144,14 @@ const PopupApp: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="jt-field-row">
-                  <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-cap-followup">
-                      Follow-Up Date
-                    </label>
-                    <input
-                      id="jt-cap-followup"
-                      type="date"
-                      className="jt-input"
-                      value={followUpDate}
-                      onChange={(e) => setFollowUpDate(e.target.value)}
-                    />
-                  </div>
+                <div className="jt-field">
+                  <DatePicker
+                    id="jt-cap-followup"
+                    value={followUpDate}
+                    onChange={(v) => setFollowUpDate(v ?? "")}
+                    label="Follow-Up Date"
+                    placeholder="Select a date"
+                  />
                 </div>
 
                 <div className="jt-field">
@@ -1287,7 +1312,9 @@ const PopupApp: React.FC = () => {
                       </div>
                       <div className="popup-recent-meta jt-truncate">
                         {job.company} ·{" "}
-                        <span className="jt-mono">{formatDate(job.appliedDate)}</span>
+                        <span className="jt-mono">
+                          {formatDate(job.appliedDate)}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1453,8 +1480,8 @@ const PopupApp: React.FC = () => {
                       fontSize: "12px",
                     }}
                   >
-                      <XIcon size={14} strokeWidth={2} />
-                    </button>
+                    <XIcon size={14} strokeWidth={2} />
+                  </button>
                 </div>
               ))}
 
@@ -1468,13 +1495,13 @@ const PopupApp: React.FC = () => {
                 onChange={(e) => setNewReminderText(e.target.value)}
                 style={{ flex: 1 }}
               />
-              <input
-                type="datetime-local"
-                className="jt-input"
-                value={newReminderDate}
-                onChange={(e) => setNewReminderDate(e.target.value)}
-                style={{ maxWidth: "170px", flexShrink: 0 }}
-              />
+              <div style={{ maxWidth: "260px", flexShrink: 0 }}>
+                <DateTimePicker
+                  value={newReminderDate}
+                  onChange={(v) => setNewReminderDate(v ?? "")}
+                  placeholder="Select date & time"
+                />
+              </div>
               <button type="submit" className="jt-btn jt-btn--sm">
                 Add
               </button>
@@ -1494,11 +1521,63 @@ const PopupApp: React.FC = () => {
 };
 
 /* ==========================================================================
+   Date Picker Overflow Fix — JavaScript fallback for Firefox/older browsers
+   Native date pickers render outside the extension document on Firefox,
+   so we need to prevent the popup from clipping them.
+   ========================================================================== */
+function setupDatePickerOverflowFix(): void {
+  const selector =
+    'input[type="date"], input[type="datetime-local"], input[type="time"]';
+  const containers = [
+    document.documentElement,
+    document.body,
+    document.querySelector(".popup-shell"),
+    document.querySelector(".popup-body"),
+  ].filter(Boolean) as HTMLElement[];
+
+  function setOverflow(visible: boolean): void {
+    for (const container of containers) {
+      if (container) {
+        container.style.overflow = visible ? "visible" : "";
+      }
+    }
+  }
+
+  document.addEventListener(
+    "focusin",
+    (e) => {
+      const target = e.target as HTMLElement;
+      if (target.matches(selector)) {
+        setOverflow(true);
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "focusout",
+    (e) => {
+      const target = e.target as HTMLElement;
+      if (target.matches(selector)) {
+        // Check if any date/time input is still focused
+        const stillFocused = document.querySelector(selector + ":focus");
+        if (!stillFocused) {
+          setOverflow(false);
+        }
+      }
+    },
+    true
+  );
+}
+
+setupDatePickerOverflowFix();
+
+/* ==========================================================================
    Mount Root
    ========================================================================== */
 const rootElement = document.getElementById("root") || document.body;
 createRoot(rootElement).render(
   <React.StrictMode>
     <PopupApp />
-  </React.StrictMode>,
+  </React.StrictMode>
 );

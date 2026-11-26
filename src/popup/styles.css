@@ -250,6 +250,47 @@ body {
 }
 
 /* ==========================================================================
+   Date/Time Picker Fix — Ensure native pickers appear on top of popup
+   Firefox renders native pickers outside the extension document,
+   so we need to prevent clipping by making containers overflow visible.
+   ========================================================================== */
+.popup-shell input[type="date"],
+.popup-shell input[type="datetime-local"],
+.popup-shell input[type="time"] {
+  position: relative;
+  z-index: var(--z-modal);
+}
+
+.popup-shell input[type="date"]:focus,
+.popup-shell input[type="datetime-local"]:focus,
+.popup-shell input[type="time"]:focus {
+  z-index: calc(var(--z-modal) + 10);
+}
+
+/* Prevent clipping of native date pickers on Firefox/Chrome */
+.popup-shell:has(input[type="date"]:focus),
+.popup-shell:has(input[type="datetime-local"]:focus),
+.popup-shell:has(input[type="time"]:focus),
+.popup-body:has(input[type="date"]:focus),
+.popup-body:has(input[type="datetime-local"]:focus),
+.popup-body:has(input[type="time"]:focus),
+html:has(input[type="date"]:focus),
+html:has(input[type="datetime-local"]:focus),
+html:has(input[type="time"]:focus),
+body:has(input[type="date"]:focus),
+body:has(input[type="datetime-local"]:focus),
+body:has(input[type="time"]:focus) {
+  overflow: visible !important;
+}
+
+/* Fallback for browsers without :has() support */
+.popup-shell .jt-field:has(input[type="date"]:focus),
+.popup-shell .jt-field:has(input[type="datetime-local"]:focus),
+.popup-shell .jt-field:has(input[type="time"]:focus) {
+  overflow: visible;
+}
+
+/* ==========================================================================
    Popup Edit Mode Styles
    ========================================================================== */
 .popup-edit-grid {

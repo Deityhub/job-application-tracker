@@ -26,6 +26,7 @@ import {
   type Settings,
 } from "@shared/types";
 import { DEFAULT_SETTINGS, settingsStorage } from "@shared/storage";
+import { DatePicker, DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { formatDate, formatDateTime } from "@shared/utils";
 import {
@@ -1870,20 +1871,14 @@ const OptionsApp: React.FC = () => {
                         </select>
                       </div>
                       <div className="jt-field">
-                        <label
-                          className="jt-label"
-                          htmlFor="jt-edit-appliedDate"
-                        >
-                          Applied Date
-                        </label>
-                        <input
+                        <DatePicker
                           id="jt-edit-appliedDate"
-                          type="date"
-                          className="jt-input"
                           value={editForm.appliedDate || ""}
-                          onChange={(e) =>
-                            handleEditFormChange("appliedDate", e.target.value)
+                          onChange={(v) =>
+                            handleEditFormChange("appliedDate", v)
                           }
+                          label="Applied Date"
+                          placeholder="Select a date"
                         />
                       </div>
                       <div className="jt-field">
@@ -1975,40 +1970,25 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <label
-                          className="jt-label"
-                          htmlFor="jt-edit-followUpDate"
-                        >
-                          Follow-Up Date
-                        </label>
-                        <input
+                        <DatePicker
                           id="jt-edit-followUpDate"
-                          type="date"
-                          className="jt-input"
                           value={editForm.followUpDate || ""}
-                          onChange={(e) =>
-                            handleEditFormChange("followUpDate", e.target.value)
+                          onChange={(v) =>
+                            handleEditFormChange("followUpDate", v)
                           }
+                          label="Follow-Up Date"
+                          placeholder="Select a date"
                         />
                       </div>
                       <div className="jt-field">
-                        <label
-                          className="jt-label"
-                          htmlFor="jt-edit-interviewDate"
-                        >
-                          Next Interview Date
-                        </label>
-                        <input
+                        <DateTimePicker
                           id="jt-edit-interviewDate"
-                          type="datetime-local"
-                          className="jt-input"
                           value={editForm.interviewDate || ""}
-                          onChange={(e) =>
-                            handleEditFormChange(
-                              "interviewDate",
-                              e.target.value
-                            )
+                          onChange={(v) =>
+                            handleEditFormChange("interviewDate", v)
                           }
+                          label="Next Interview Date"
+                          placeholder="Select date & time"
                         />
                       </div>
                     </div>
@@ -2203,26 +2183,20 @@ const OptionsApp: React.FC = () => {
                                   className="jt-field"
                                   style={{ marginBottom: 0 }}
                                 >
-                                  <label
-                                    className="jt-label"
-                                    htmlFor={`jt-int-date-${interview.id}`}
-                                  >
-                                    Date & Time
-                                  </label>
-                                  <input
+                                  <DateTimePicker
                                     id={`jt-int-date-${interview.id}`}
-                                    type="datetime-local"
-                                    className="jt-input"
                                     value={
-                                      editInterviewDraft.date || interview.date
+                                      editInterviewDraft.date ||
+                                      interview.date
                                     }
-                                    onChange={(e) =>
+                                    onChange={(v) =>
                                       setEditInterviewDraft({
                                         ...editInterviewDraft,
-                                        date: e.target.value,
+                                        date: v,
                                       })
                                     }
-                                    required
+                                    label="Date & Time"
+                                    placeholder="Select date & time"
                                   />
                                 </div>
                               </div>
@@ -2520,24 +2494,17 @@ const OptionsApp: React.FC = () => {
                             />
                           </div>
                           <div className="jt-field" style={{ marginBottom: 0 }}>
-                            <label
-                              className="jt-label"
-                              htmlFor="jt-new-int-date"
-                            >
-                              Date & Time
-                            </label>
-                            <input
+                            <DateTimePicker
                               id="jt-new-int-date"
-                              type="datetime-local"
-                              className="jt-input"
                               value={editInterviewDraft.date || ""}
-                              onChange={(e) =>
+                              onChange={(v) =>
                                 setEditInterviewDraft({
                                   ...editInterviewDraft,
-                                  date: e.target.value,
+                                  date: v,
                                 })
                               }
-                              required
+                              label="Date & Time"
+                              placeholder="Select date & time"
                             />
                           </div>
                         </div>
