@@ -155,6 +155,23 @@ const OptionsApp: React.FC = () => {
 
   // Job Detail Overlay State (side overlay — does not compress board/table)
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+
+  // Update URL with/without jobId without causing a page reload
+  const updateUrlJobId = useCallback((jobId: string | null) => {
+    const url = new URL(window.location.href);
+    if (jobId) {
+      url.searchParams.set("jobId", jobId);
+    } else {
+      url.searchParams.delete("jobId");
+    }
+    window.history.replaceState({}, "", url.toString());
+  }, []);
+
+  // Wrapper around setSelectedJobId that also updates the URL
+  const setSelectedJobIdWithUrl = useCallback((jobId: string | null) => {
+    setSelectedJobId(jobId);
+    updateUrlJobId(jobId);
+  }, [updateUrlJobId]);
   const [readerNotes, setReaderNotes] = useState<string>("");
   const [readerSnippet, setReaderSnippet] = useState<string>("");
   const [newCheckText, setNewCheckText] = useState<string>("");
@@ -250,6 +267,10 @@ const OptionsApp: React.FC = () => {
           rawJobs.some((j: JobApplication) => j.id === requestedId)
         ) {
           setSelectedJobId(requestedId);
+          updateUrlJobId(requestedId);
+        } else if (requestedId) {
+          // Job ID in URL but job doesn't exist - clean up URL
+          updateUrlJobId(null);
         }
       } catch (err) {
         console.error("[JobTracker Options] Failed to load storage:", err);
@@ -289,6 +310,7 @@ const OptionsApp: React.FC = () => {
       isMounted = false;
       chrome.storage.onChanged.removeListener(handleStorageChange);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const persistJobs = useCallback(async (nextJobs: JobApplication[]) => {
@@ -400,7 +422,7 @@ const OptionsApp: React.FC = () => {
         } else if (isAddOpen) {
           setIsAddOpen(false);
         } else if (selectedJobId) {
-          setSelectedJobId(null);
+          setSelectedJobIdWithUrl(null);
         }
         return;
       }
@@ -417,17 +439,18 @@ const OptionsApp: React.FC = () => {
         if (e.key === "ArrowDown") {
           const nextIdx =
             currentIndex < filteredJobs.length - 1 ? currentIndex + 1 : 0;
-          setSelectedJobId(filteredJobs[nextIdx].id);
+          setSelectedJobIdWithUrl(filteredJobs[nextIdx].id);
         } else {
           const prevIdx =
             currentIndex > 0 ? currentIndex - 1 : filteredJobs.length - 1;
-          setSelectedJobId(filteredJobs[prevIdx].id);
+          setSelectedJobIdWithUrl(filteredJobs[prevIdx].id);
         }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmDeleteId, isAddOpen, selectedJobId, filteredJobs]);
 
   /* ========================================================================
@@ -478,7 +501,7 @@ const OptionsApp: React.FC = () => {
     };
 
     await persistJobs([created, ...jobs]);
-    setSelectedJobId(created.id);
+    setSelectedJobIdWithUrl(created.id);
     setNewTitle("");
     setNewCompany("");
     setNewSalary("");
@@ -782,7 +805,7 @@ const OptionsApp: React.FC = () => {
     await persistJobs(remaining);
     setConfirmDeleteId(null);
     if (selectedJobId === jobId) {
-      setSelectedJobId(remaining[0]?.id || null);
+      setSelectedJobIdWithUrl(null);
     }
     showToast(`Deleted ${target?.company || "role"}`);
   };
@@ -1504,7 +1527,7 @@ const OptionsApp: React.FC = () => {
                           className={
                             job.id === selectedJobId ? "is-selected" : ""
                           }
-                          onClick={() => setSelectedJobId(job.id)}
+                          onClick={() => setSelectedJobIdWithUrl(job.id)}
                         >
                           <td>
                             <div className="table-company-cell">
@@ -1588,7 +1611,7 @@ const OptionsApp: React.FC = () => {
                               setDragOverStage(null);
                             }}
                             className={`board-card ${job.id === selectedJobId ? "is-selected" : ""}`}
-                            onClick={() => setSelectedJobId(job.id)}
+                            onClick={() => setSelectedJobIdWithUrl(job.id)}
                           >
                             <div className="board-card-company">
                               <span>{job.company}</span>
@@ -1629,7 +1652,7 @@ const OptionsApp: React.FC = () => {
                   <article
                     key={job.id}
                     className={`snippet-card ${job.id === selectedJobId ? "is-selected" : ""}`}
-                    onClick={() => setSelectedJobId(job.id)}
+                    onClick={() => setSelectedJobIdWithUrl(job.id)}
                   >
                     <div className="snippet-card-top">
                       <div>
@@ -1665,7 +1688,7 @@ const OptionsApp: React.FC = () => {
           <div
             className={`job-detail-backdrop ${selectedJob ? "is-open" : ""}`}
             role="presentation"
-            onClick={() => setSelectedJobId(null)}
+            onClick={() => setSelectedJobIdWithUrl(null)}
           />
           <aside
             className="job-detail-panel"
@@ -1715,7 +1738,7 @@ const OptionsApp: React.FC = () => {
                   className="job-detail-close-btn"
                   title="Close detail overlay (Esc)"
                   aria-label="Close details overlay"
-                  onClick={() => setSelectedJobId(null)}
+                  onClick={() => setSelectedJobIdWithUrl(null)}
                 >
                   <XIcon size={16} strokeWidth={2} />
                 </button>
