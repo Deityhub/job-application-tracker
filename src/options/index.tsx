@@ -43,6 +43,7 @@ import {
   ArrowUp,
   ArrowDown,
 } from "@shared/icons";
+import BrandIcon from "@/shared/icons/BrandIcon";
 
 /* ==========================================================================
    Theme Initialization (runs before React mounts to prevent flicker)
@@ -105,35 +106,6 @@ function isoToDatetimeLocal(iso: string | undefined): string {
   // Take first 16 chars (YYYY-MM-DDTHH:MM)
   return iso.slice(0, 16);
 }
-
-/* ==========================================================================
-   Concept B Brand Mark SVG
-   ========================================================================== */
-const BrandIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg width={size} height={size} viewBox="0 0 128 128" aria-hidden="true">
-    <rect x="4" y="4" width="120" height="120" rx="26" fill="#232B32" />
-    <path d="M30 22 H68 L84 38 V96 H30 Z" fill="#F1F5F9" />
-    <path d="M57 22 H68 L84 38 V96 H57 Z" fill="#E2E8F0" />
-    <path d="M68 22 V38 H84 Z" fill="#FFFFFF" />
-    <circle cx="82" cy="84" r="27" fill="#232B32" />
-    <circle
-      cx="82"
-      cy="84"
-      r="21"
-      fill="#232B32"
-      stroke="#10B981"
-      strokeWidth="6"
-    />
-    <path
-      d="M72.5 84.5 L79.5 91.5 L94.5 75.5"
-      fill="none"
-      stroke="#10B981"
-      strokeWidth="6.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
 
 const DOC_DEFAULT = {
   type: "resume" as DocumentType,
@@ -1184,7 +1156,7 @@ const OptionsApp: React.FC = () => {
         <div className="sidebar-top">
           <div className="sidebar-brand">
             <div className="sidebar-brand-left">
-              <BrandIcon size={22} />
+              <BrandIcon size={32} />
               <span className="sidebar-brand-title">Job Tracker</span>
             </div>
             <button

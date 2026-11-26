@@ -79,12 +79,15 @@ jobs:
             const pkg = JSON.parse(fs.readFileSync('package.json','utf8'));
             pkg.version = NEW_VERSION;
             fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-            for (const f of ['public/manifest.json', 'public/manifest.firefox.json']) {
+            for (const f of ['public/manifest.json', 'manifest.firefox.json']) {
               const m = JSON.parse(fs.readFileSync(f, 'utf8'));
               m.version = NEW_VERSION;
               fs.writeFileSync(f, JSON.stringify(m, null, 2) + '\n');
             }
           "
+
+      - name: Regenerate package-lock.json
+        run: npm install --package-lock-only
 
       - name: Create release branch
         run: |
@@ -92,7 +95,7 @@ jobs:
           git checkout -b "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json
+          git add package.json package-lock.json
           git commit -m "chore(release): prepare v${{ steps.version.outputs.new-version }} [skip ci]"
           git push origin "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"

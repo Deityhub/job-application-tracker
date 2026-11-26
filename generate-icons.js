@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const iconsDir = path.join(__dirname, 'assets', 'icons');
 
 const targets = [
-  { size: 16, source: 'icon16.svg', out: 'icon16.png' },
+  { size: 16, source: 'icon.svg', out: 'icon16.png' },
   { size: 32, source: 'icon.svg', out: 'icon32.png' },
   { size: 48, source: 'icon.svg', out: 'icon48.png' },
   { size: 96, source: 'icon.svg', out: 'icon96.png' },

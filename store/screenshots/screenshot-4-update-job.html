@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, initial-scale=1.0" />
+  <title>Job Tracker — Screenshot 4: Updating a Job in Edit Mode (1280×800)</title>
+  <style>
+    /* ==========================================================================
+       Exact Design Tokens from src/shared/design-tokens.css (Editorial Daylight)
+       ========================================================================== */
+    :root,
+    [data-theme="light"] {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-active: #eef2f6;
+      --bg-overlay: rgba(15, 23, 42, 0.36);
+
+      --border-subtle: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --border-focus: #10b981;
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --text-inverse: #ffffff;
+
+      --accent-primary: #10b981;
+      --accent-soft: #ecfdf5;
+      --accent-border: #a7f3d0;
+      --accent-text: #065f46;
+      --focus-ring: 0 0 0 3px rgba(16, 185, 129, 0.22);
+
+      --status-offer-bg: #ecfdf5;
+      --status-offer-fg: #065f46;
+      --status-offer-border: #a7f3d0;
+
+      --status-applied-bg: #eef2ff;
+      --status-applied-fg: #3730a3;
+      --status-applied-border: #c7d2fe;
+
+      --status-saved-bg: #f1f5f9;
+      --status-saved-fg: #334155;
+      --status-saved-border: #cbd5e1;
+
+      --shadow-lg: 0 16px 36px rgba(15, 23, 42, 0.16);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-pill: 9999px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 1280px;
+      height: 800px;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      background: var(--bg-canvas);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .browser-frame {
+      width: 1280px;
+      height: 800px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .browser-tabbar {
+      height: 36px;
+      background: #dee1e6;
+      display: flex;
+      align-items: flex-end;
+      padding: 0 14px;
+      gap: 10px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      height: 36px;
+      margin-right: 6px;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+
+    .dot-close {
+      background: #ff5f57;
+    }
+
+    .dot-min {
+      background: #febc2e;
+    }
+
+    .dot-max {
+      background: #28c840;
+    }
+
+    .browser-tab {
+      height: 29px;
+      background: var(--bg-surface);
+      border-radius: 8px 8px 0 0;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      min-width: 230px;
+    }
+
+    .browser-navbar {
+      height: 40px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 10px;
+    }
+
+    .omnibox {
+      flex: 1;
+      height: 28px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-pill);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .options-shell {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 244px 1fr;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Sidebar */
+    .options-sidebar {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 14px;
+    }
+
+    .sidebar-brand-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .sidebar-brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .sidebar-section-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 0 10px 6px;
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sidebar-nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .sidebar-nav-item.is-active {
+      background: var(--bg-active);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .sidebar-nav-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 14px;
+    }
+
+    .sidebar-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 0 4px;
+    }
+
+    .sidebar-stat-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px;
+    }
+
+    .sidebar-stat-val {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .sidebar-stat-val--accent {
+      color: var(--accent-primary);
+    }
+
+    .sidebar-stat-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Main Table Pane */
+    .options-main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .options-topbar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 16px 28px;
+    }
+
+    .options-heading {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+    }
+
+    .options-subtitle {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .options-content {
+      padding: 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .options-table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .jt-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    .jt-table th {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 10px 16px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .jt-table td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .jt-table tr.is-selected {
+      background: var(--bg-active);
+    }
+
+    .table-company-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+    }
+
+    .jt-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .jt-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .jt-pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .jt-pill[data-status="offer"] {
+      background: var(--status-offer-bg);
+      color: var(--status-offer-fg);
+      border-color: var(--status-offer-border);
+    }
+
+    .jt-pill[data-status="applied"] {
+      background: var(--status-applied-bg);
+      color: var(--status-applied-fg);
+      border-color: var(--status-applied-border);
+    }
+
+    .jt-pill[data-status="wishlist"] {
+      background: var(--status-saved-bg);
+      color: var(--status-saved-fg);
+      border-color: var(--status-saved-border);
+    }
+
+    /* Backdrop & Edit Drawer Overlay */
+    .job-detail-backdrop {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-overlay);
+      z-index: 30;
+    }
+
+    .job-detail-panel {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 492px;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-lg);
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .job-detail-panel-header {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+    }
+
+    .edit-header-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .jt-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 5px 11px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .jt-btn--primary {
+      background: var(--accent-primary);
+      border-color: var(--accent-primary);
+      color: #ffffff;
+    }
+
+    .jt-btn--ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-secondary);
+    }
+
+    .job-detail-panel-body {
+      flex: 1;
+      padding: 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      overflow: hidden;
+    }
+
+    .options-edit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .jt-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .jt-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .jt-label-hint {
+      font-weight: 400;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .jt-input,
+    .jt-select,
+    .jt-textarea {
+      width: 100%;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 5px 8px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .jt-select--focused {
+      border-color: var(--border-focus);
+      box-shadow: var(--focus-ring);
+      background: var(--bg-surface);
+      font-weight: 600;
+    }
+
+    .jt-textarea {
+      min-height: 46px;
+      resize: none;
+      line-height: 1.4;
+    }
+
+    .jt-tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .job-detail-panel-footer {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Exact Toast Banner from src/options/index.tsx */
+    .jt-toast-region {
+      position: absolute;
+      bottom: 18px;
+      left: 266px;
+      z-index: 60;
+    }
+
+    .jt-toast {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .jt-mono {
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="browser-frame">
+    <div class="browser-tabbar">
+      <div class="traffic-lights">
+        <span class="dot dot-close"></span>
+        <span class="dot dot-min"></span>
+        <span class="dot dot-max"></span>
+      </div>
+      <div class="browser-tab">
+        <span>Job Tracker — Dashboard</span>
+      </div>
+    </div>
+
+    <div class="browser-navbar">
+      <div style="display: flex; gap: 8px; color: var(--text-muted); font-size: 14px;">
+        <span>←</span><span>→</span><span>↻</span>
+      </div>
+      <div class="omnibox">
+        <span>chrome-extension://job-tracker/src/options/index.html?jobId=job-1732629600</span>
+      </div>
+    </div>
+
+    <div class="options-shell">
+      <!-- Left Sidebar -->
+      <aside class="options-sidebar">
+        <div>
+          <div class="sidebar-brand">
+            <div class="sidebar-brand-left">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 300 300" fill="none">
+                <defs>
+                  <linearGradient id="bg-grad" x1="24" y1="24" x2="276" y2="276" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#232b32" />
+                    <stop offset="100%" stop-color="#232b32" />
+                  </linearGradient>
+                </defs>
+                <rect x="20" y="20" width="260" height="260" rx="64" fill="url(#bg-grad)" />
+                <rect x="21" y="21" width="258" height="258" rx="63" stroke="#FFFFFF" stroke-opacity="0.16"
+                  stroke-width="2" />
+                <g transform="translate(66, 66) scale(7)" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" fill="none">
+                  <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6" />
+                  <path d="M11 20H6.5A3.5 3.5 0 0 1 3 16.5v-7A3.5 3.5 0 0 1 6.5 6h11A3.5 3.5 0 0 1 21 9.5V11" />
+                  <circle cx="17" cy="17" r="4.5" />
+                  <path d="M17 15v2.2l1.5 1" />
+                </g>
+              </svg>
+              <span class="sidebar-brand-title">Job Tracker</span>
+            </div>
+          </div>
+
+          <nav class="sidebar-nav">
+            <div class="sidebar-section-label">Workspace</div>
+            <div class="sidebar-nav-item is-active">
+              <span>All Applications</span>
+              <span class="sidebar-nav-count">14</span>
+            </div>
+            <div class="sidebar-nav-item">
+              <span>Interviews</span>
+              <span class="sidebar-nav-count">3</span>
+            </div>
+            <div class="sidebar-nav-item">
+              <span>Saved Snippets</span>
+              <span class="sidebar-nav-count">5</span>
+            </div>
+            <div class="sidebar-nav-item">
+              <span>Settings &amp; Theme</span>
+            </div>
+          </nav>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-section-label">Pipeline Snapshot</div>
+          <div class="sidebar-stats-grid">
+            <div class="sidebar-stat-card">
+              <div class="sidebar-stat-val">14</div>
+              <div class="sidebar-stat-lbl">Total Tracked</div>
+            </div>
+            <div class="sidebar-stat-card">
+              <div class="sidebar-stat-val sidebar-stat-val--accent">11</div>
+              <div class="sidebar-stat-lbl">Active Roles</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Table Pane -->
+      <main class="options-main">
+        <header class="options-topbar">
+          <h1 class="options-heading">All Applications</h1>
+          <span class="options-subtitle">Track every role, stage, and note in one editorial workspace</span>
+        </header>
+
+        <div class="options-content">
+          <div class="options-table-wrap">
+            <table class="jt-table">
+              <thead>
+                <tr>
+                  <th>Company ↕</th>
+                  <th>Role ↕</th>
+                  <th>Stage ↕</th>
+                  <th>Date Saved ↓</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="is-selected">
+                  <td>
+                    <div class="table-company-cell"><span class="jt-avatar">S</span><span>Scento</span></div>
+                  </td>
+                  <td>
+                    <div style="font-weight: 600;">Staff Full-Stack Engineer</div>
+                    <div class="jt-mono" style="font-size: 11.5px; color: var(--text-muted);">€155k – €195k</div>
+                  </td>
+                  <td><span class="jt-pill" data-status="offer"><span class="jt-pill-dot"></span>Offer</span></td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 26, 2026</td>
+                </tr>
+                <tr>
+                  <td>
+                    <div class="table-company-cell"><span class="jt-avatar">L</span><span>Linear</span></div>
+                  </td>
+                  <td>
+                    <div style="font-weight: 600;">Senior Product Engineer</div>
+                  </td>
+                  <td><span class="jt-pill" data-status="offer"><span class="jt-pill-dot"></span>Offer</span></td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 24, 2026</td>
+                </tr>
+                <tr>
+                  <td>
+                    <div class="table-company-cell"><span class="jt-avatar">V</span><span>Vercel</span></div>
+                  </td>
+                  <td>
+                    <div style="font-weight: 600;">Staff Frontend Infrastructure Engineer</div>
+                  </td>
+                  <td><span class="jt-pill" data-status="applied"><span class="jt-pill-dot"></span>Applied</span></td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 22, 2026</td>
+                </tr>
+                <tr>
+                  <td>
+                    <div class="table-company-cell"><span class="jt-avatar">F</span><span>Figma</span></div>
+                  </td>
+                  <td>
+                    <div style="font-weight: 600;">Software Engineer, Multiplayer Sync</div>
+                  </td>
+                  <td><span class="jt-pill" data-status="wishlist"><span class="jt-pill-dot"></span>Wishlist</span></td>
+                  <td class="jt-mono" style="font-size: 12px; color: var(--text-muted);">Nov 14, 2026</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+
+      <!-- Backdrop Dimming -->
+      <div class="job-detail-backdrop"></div>
+
+      <!-- Exact Job Detail Panel in Edit Mode (isEditMode === true from src/options/index.tsx) -->
+      <aside class="job-detail-panel" aria-label="Edit Application Details">
+        <div class="job-detail-panel-header">
+          <div class="edit-header-actions">
+            <button type="button" class="jt-btn jt-btn--primary">Save All</button>
+            <button type="button" class="jt-btn jt-btn--ghost">Cancel</button>
+            <button type="button" class="jt-btn" style="padding: 4px 8px;">×</button>
+          </div>
+
+          <div class="options-edit-grid">
+            <div class="jt-field">
+              <label class="jt-label">Company</label>
+              <input class="jt-input" value="Scento" readonly />
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Role Title</label>
+              <input class="jt-input" value="Staff Full-Stack Engineer" readonly />
+            </div>
+          </div>
+        </div>
+
+        <div class="job-detail-panel-body">
+          <!-- Core Fields Grid (exact fields from src/options/index.tsx) -->
+          <div class="options-edit-grid">
+            <div class="jt-field">
+              <label class="jt-label">Location</label>
+              <input class="jt-input" value="Berlin, Germany (Hybrid)" readonly />
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Source</label>
+              <select class="jt-select">
+                <option selected>Greenhouse</option>
+              </select>
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Applied Date</label>
+              <input class="jt-input" value="2026-11-18" readonly />
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Salary Range</label>
+              <input class="jt-input" value="€155k – €195k" readonly />
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Currency</label>
+              <select class="jt-select">
+                <option selected>EUR</option>
+              </select>
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Contact Person</label>
+              <input class="jt-input" value="Elena Rostova" readonly />
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Contact Email</label>
+              <input class="jt-input" value="elena@scento.io" readonly />
+            </div>
+            <div class="jt-field">
+              <label class="jt-label">Follow-Up Date</label>
+              <input class="jt-input" value="2026-12-02" readonly />
+            </div>
+          </div>
+
+          <!-- Tags -->
+          <div class="jt-field">
+            <span class="jt-label">Tags</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+              <span class="jt-tag-pill">TypeScript ×</span>
+              <span class="jt-tag-pill">React ×</span>
+              <span class="jt-tag-pill">Hybrid ×</span>
+              <span class="jt-tag-pill">Offer Extended ×</span>
+            </div>
+          </div>
+
+          <!-- Pipeline Stage Selector (actively updated to Offer) -->
+          <div class="jt-field">
+            <label class="jt-label">Pipeline Stage</label>
+            <select class="jt-select jt-select--focused">
+              <option selected>Offer</option>
+            </select>
+          </div>
+
+          <!-- Application Notes -->
+          <div class="jt-field">
+            <label class="jt-label"><span>Application Notes</span><span class="jt-label-hint">Saves with
+                form</span></label>
+            <textarea class="jt-textarea"
+              readonly>Received verbal offer from Elena after final architecture loop! Updated salary band to €155k–€195k + equity package.</textarea>
+          </div>
+
+          <!-- Saved Job Spec Snippet -->
+          <div class="jt-field">
+            <label class="jt-label">Saved Job Spec Snippet</label>
+            <input type="text" class="jt-input"
+              value="Lead end-to-end architecture for real-time collaborative workspace engine." readonly />
+          </div>
+
+          <!-- Footer Actions -->
+          <div class="job-detail-panel-footer">
+            <button type="button" class="jt-btn jt-btn--primary" style="flex: 1; padding: 7px 12px;">Save All
+              Changes</button>
+            <button type="button" class="jt-btn" style="padding: 7px 14px;">Cancel</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Live Toast Notification from OptionsApp -->
+      <div class="jt-toast-region" role="status">
+        <div class="jt-toast">✓ Moved to Offer</div>
+      </div>
+    </div>
+  </div>
+</body>
+
+</html>

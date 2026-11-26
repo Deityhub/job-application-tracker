@@ -24,6 +24,7 @@ import { formatDate, formatDateTime } from "@shared/utils";
 import { DatePicker, DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { Sun, Moon, X as XIcon } from "@shared/icons";
+import BrandIcon from "@/shared/icons/BrandIcon";
 
 /* ==========================================================================
    Theme Initialization (runs before React mounts to prevent flicker)
@@ -173,34 +174,6 @@ function isoToDate(iso: string | undefined): string {
   if (!iso) return "";
   return iso.slice(0, 10);
 }
-
-/* ==========================================================================
-   Concept B Brand Mark SVG
-   ========================================================================== */
-const BrandIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 128 128" aria-hidden="true">
-    <rect x="4" y="4" width="120" height="120" rx="26" fill="#232B32" />
-    <path d="M28 20 H68 L86 38 V98 H28 Z" fill="#F1F5F9" />
-    <path d="M68 20 V38 H86 Z" fill="#CBD5E1" />
-    <circle cx="82" cy="84" r="29" fill="#232B32" />
-    <circle
-      cx="82"
-      cy="84"
-      r="22"
-      fill="#232B32"
-      stroke="#10B981"
-      strokeWidth="7"
-    />
-    <path
-      d="M71 84.5 L79 92.5 L95 75"
-      fill="none"
-      stroke="#10B981"
-      strokeWidth="7.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
 
 /* ==========================================================================
    Popup Application Component
@@ -642,7 +615,7 @@ const PopupApp: React.FC = () => {
       {/* Header */}
       <header className="popup-header">
         <div className="popup-brand">
-          <BrandIcon size={20} />
+          <BrandIcon size={32} />
           <span className="popup-brand-title">Job Tracker</span>
         </div>
 

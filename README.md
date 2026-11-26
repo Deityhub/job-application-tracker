@@ -250,13 +250,3 @@ MIT License - see [LICENSE](./LICENSE) file for details.
 ### Build errors
 - Clear `node_modules` and reinstall: `rm -rf node_modules package-lock.json && npm install`
 - Ensure Node.js 18+ is installed
-
-## Roadmap
-
-- [ ] Drag-and-drop in Kanban board
-- [ ] Custom statuses
-- [ ] Interview scheduling calendar view
-- [ ] Resume/cover letter attachment
-- [ ] Email integration (Gmail/Outlook)
-- [ ] Cloud sync (optional, self-hosted)
-- [ ] Mobile companion app
