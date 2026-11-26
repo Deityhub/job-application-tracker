@@ -39,7 +39,8 @@ function resolveStoredTheme(): ThemeMode {
 
 function applyStoredTheme(): void {
   chrome.storage.local.get(["theme", "jt_theme"], (result) => {
-    let theme: ThemeMode = (result.theme || result.jt_theme || "light") as ThemeMode;
+    const stored = result ?? {};
+    let theme: ThemeMode = (stored.theme || stored.jt_theme || "light") as ThemeMode;
     if (theme === "system") {
       theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
@@ -152,7 +153,7 @@ function parseTabMetadata(
 }
 
 function formatTodayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toISOString();
 }
 
 /** ISO datetime string (YYYY-MM-DDTHH:mm) for datetime-local inputs, in local time. */
@@ -160,6 +161,12 @@ function formatNowISO(): string {
   const now = new Date();
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+/** Extract YYYY-MM-DD from an ISO datetime string for <input type="date">. */
+function isoToDate(iso: string | undefined): string {
+  if (!iso) return "";
+  return iso.slice(0, 10);
 }
 
 /* ==========================================================================
@@ -255,7 +262,7 @@ const PopupApp: React.FC = () => {
     async function init() {
       try {
         // 1. Load saved jobs, reminders, and theme from chrome.storage.local
-        const allStorage = await chrome.storage.local.get(null);
+        const allStorage = (await chrome.storage.local.get(null)) ?? {};
         if (!isMounted) return;
 
         const rawJobs = Array.isArray(allStorage.jobApplications)
@@ -360,7 +367,7 @@ const PopupApp: React.FC = () => {
       setDupLocation(existingJob.location || "");
       setDupContactPerson(existingJob.contactPerson || "");
       setDupContactEmail(existingJob.contactEmail || "");
-      setDupFollowUpDate(existingJob.followUpDate || "");
+      setDupFollowUpDate(isoToDate(existingJob.followUpDate));
       setDupTags(existingJob.tags || []);
       setDupSource(existingJob.source || "manual");
       setDupSalary(existingJob.salaryRange || "");
@@ -406,6 +413,10 @@ const PopupApp: React.FC = () => {
 
     const now = formatTodayISO();
     const jobId = `job-${Date.now()}`;
+
+    // Convert followUpDate from YYYY-MM-DD (date input) to full ISO timestamp
+    const followUpTimestamp = followUpDate ? new Date(followUpDate + "T00:00:00").toISOString() : undefined;
+
     const newEntry: JobApplication = {
       id: jobId,
       company: company.trim(),
@@ -421,7 +432,7 @@ const PopupApp: React.FC = () => {
       notes: notes.trim() || undefined,
       contactPerson: contactPerson.trim() || undefined,
       contactEmail: contactEmail.trim() || undefined,
-      followUpDate: followUpDate || undefined,
+      followUpDate: followUpTimestamp,
       tags: tags.length > 0 ? [...tags] : undefined,
       checklist: [
         {
@@ -458,6 +469,10 @@ const PopupApp: React.FC = () => {
   const handleSaveDuplicateNotes = async () => {
     if (!existingJob) return;
     const now = formatTodayISO();
+
+    // Convert dupFollowUpDate from YYYY-MM-DD (date input) to full ISO timestamp
+    const followUpTimestamp = dupFollowUpDate ? new Date(dupFollowUpDate + "T00:00:00").toISOString() : undefined;
+
     const updated = jobs.map((j) =>
       j.id === existingJob.id
         ? {
@@ -466,7 +481,7 @@ const PopupApp: React.FC = () => {
             location: dupLocation.trim() || undefined,
             contactPerson: dupContactPerson.trim() || undefined,
             contactEmail: dupContactEmail.trim() || undefined,
-            followUpDate: dupFollowUpDate || undefined,
+            followUpDate: followUpTimestamp,
             tags: dupTags,
             source: dupSource,
             salaryRange: dupSalary.trim() || undefined,

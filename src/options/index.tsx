@@ -58,8 +58,9 @@ function resolveStoredTheme(): ThemeMode {
 
 function applyStoredTheme(): void {
   chrome.storage.local.get(["theme", "jt_theme"], (result) => {
-    let theme: ThemeMode = (result.theme ||
-      result.jt_theme ||
+    const stored = result ?? {};
+    let theme: ThemeMode = (stored.theme ||
+      stored.jt_theme ||
       "light") as ThemeMode;
     if (theme === "system") {
       theme = window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -81,7 +82,7 @@ type LayoutMode = "table" | "board";
 type SortField = "company" | "position" | "status" | "appliedDate";
 
 function formatTodayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toISOString();
 }
 
 /** ISO datetime string (YYYY-MM-DDTHH:mm) for datetime-local inputs, in local time. */
@@ -89,6 +90,19 @@ function formatNowISO(): string {
   const now = new Date();
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+/** Extract YYYY-MM-DD from an ISO datetime string for <input type="date">. */
+function isoToDate(iso: string | undefined): string {
+  if (!iso) return "";
+  return iso.slice(0, 10);
+}
+
+/** Convert ISO datetime to YYYY-MM-DDTHH:MM for <input type="datetime-local">. */
+function isoToDatetimeLocal(iso: string | undefined): string {
+  if (!iso) return "";
+  // Take first 16 chars (YYYY-MM-DDTHH:MM)
+  return iso.slice(0, 16);
 }
 
 /* ==========================================================================
@@ -204,7 +218,7 @@ const OptionsApp: React.FC = () => {
 
     async function loadInitialData() {
       try {
-        const all = await chrome.storage.local.get(null);
+        const all = (await chrome.storage.local.get(null)) ?? {};
         if (!isMounted) return;
 
         const rawJobs = Array.isArray(all.jobApplications)
@@ -307,12 +321,12 @@ const OptionsApp: React.FC = () => {
         location: selectedJob.location,
         url: selectedJob.url,
         source: selectedJob.source,
-        appliedDate: selectedJob.appliedDate,
+        appliedDate: isoToDate(selectedJob.appliedDate),
         salaryRange: selectedJob.salaryRange,
         contactPerson: selectedJob.contactPerson,
         contactEmail: selectedJob.contactEmail,
-        followUpDate: selectedJob.followUpDate,
-        interviewDate: selectedJob.interviewDate,
+        followUpDate: isoToDate(selectedJob.followUpDate),
+        interviewDate: isoToDatetimeLocal(selectedJob.interviewDate),
       });
       setEditInterviews(selectedJob.interviews || []);
       setEditDocuments(selectedJob.documents || []);
@@ -469,6 +483,7 @@ const OptionsApp: React.FC = () => {
     setNewCompany("");
     setNewSalary("");
     setNewUrl("");
+    setNewCurrency("USD");
     setIsAddOpen(false);
     showToast(`Added ${created.company} — ${created.position}`);
   };
@@ -560,11 +575,20 @@ const OptionsApp: React.FC = () => {
   const handleSaveEditForm = async () => {
     if (!selectedJob) return;
     const today = formatTodayISO();
+
+    // Convert date-only strings to full ISO timestamps for storage
+    const formWithTimestamps = {
+      ...editForm,
+      appliedDate: editForm.appliedDate ? new Date(editForm.appliedDate + "T00:00:00").toISOString() : undefined,
+      followUpDate: editForm.followUpDate ? new Date(editForm.followUpDate + "T00:00:00").toISOString() : undefined,
+      interviewDate: editForm.interviewDate ? new Date(editForm.interviewDate).toISOString() : undefined,
+    };
+
     const updated = jobs.map((job) =>
       job.id === selectedJob.id
         ? {
             ...job,
-            ...editForm,
+            ...formWithTimestamps,
             interviews: editInterviews,
             documents: editDocuments,
             tags: editTags,
@@ -1759,9 +1783,13 @@ const OptionsApp: React.FC = () => {
                       {isEditMode
                         ? editForm.salaryRange
                         : selectedJob.salaryRange}
-                      {` ${
-                        isEditMode ? editForm.currency : selectedJob.currency
-                      }`}
+                      {isEditMode
+                        ? editForm.currency
+                          ? ` ${editForm.currency}`
+                          : ""
+                        : selectedJob.currency
+                        ? ` ${selectedJob.currency}`
+                        : ""}
                     </span>
                   )}
                 </div>
