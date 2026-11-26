@@ -27,7 +27,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
           token: ${{ secrets.GH_TOKEN }}
 
@@ -122,7 +122,7 @@ jobs:
           EOF
 
           gh pr create \
-            --base main \
+            --base dev \
             --head "prepare-release/v${{ steps.version.outputs.new-version }}" \
             --title "chore(release): prepare v${{ steps.version.outputs.new-version }}" \
             --body-file /tmp/pr-body.md
