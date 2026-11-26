@@ -189,12 +189,12 @@ export function DateTimePicker({
     setOpen(false);
   }, [onChange]);
 
-  const commitDateTime = useCallback(() => {
+  const commitDateTime = useCallback((h: number, m: number) => {
     const base = selectedDate ?? new Date();
     const d = new Date(base);
-    d.setHours(hours, minutes, 0, 0);
+    d.setHours(h, m, 0, 0);
     onChange(formatPickerDateTime(d));
-  }, [selectedDate, hours, minutes, onChange]);
+  }, [selectedDate, onChange]);
 
   const handleHoursChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.trim();
@@ -202,9 +202,9 @@ export function DateTimePicker({
     const num = parseInt(val, 10);
     if (num >= 0 && num <= 23) {
       setHours(num);
-      commitDateTime();
+      commitDateTime(num, minutes);
     }
-  }, [commitDateTime]);
+  }, [commitDateTime, minutes]);
 
   const handleMinutesChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.trim();
@@ -212,25 +212,25 @@ export function DateTimePicker({
     const num = parseInt(val, 10);
     if (num >= 0 && num <= 59) {
       setMinutes(num);
-      commitDateTime();
+      commitDateTime(hours, num);
     }
-  }, [commitDateTime]);
+  }, [commitDateTime, hours]);
 
   const handleHoursStep = useCallback((delta: number) => {
     let next = hours + delta;
     if (next < 0) next = 23;
     if (next > 23) next = 0;
     setHours(next);
-    commitDateTime();
-  }, [hours, commitDateTime]);
+    commitDateTime(next, minutes);
+  }, [hours, minutes, commitDateTime]);
 
   const handleMinutesStep = useCallback((delta: number) => {
     let next = minutes + delta;
     if (next < 0) next = 59;
     if (next > 59) next = 0;
     setMinutes(next);
-    commitDateTime();
-  }, [minutes, commitDateTime]);
+    commitDateTime(hours, next);
+  }, [hours, minutes, commitDateTime]);
 
   const displayValue = selectedDate
     ? formatDateDisplay(selectedDate) + ` · ${pad(hours)}:${pad(minutes)}`

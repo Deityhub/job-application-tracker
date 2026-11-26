@@ -135,6 +135,10 @@ const BrandIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
   </svg>
 );
 
+const DOC_DEFAULT = {
+  type: "resume" as DocumentType,
+}
+
 /* ==========================================================================
    Options Dashboard Application Component
    ========================================================================== */
@@ -201,7 +205,7 @@ const OptionsApp: React.FC = () => {
   >({});
   const [editDocumentDraft, setEditDocumentDraft] = useState<
     Partial<JobDocument>
-  >({});
+  >(DOC_DEFAULT);
   const [editingInterviewId, setEditingInterviewId] = useState<string | null>(
     null
   );
@@ -362,7 +366,7 @@ const OptionsApp: React.FC = () => {
       setEditingInterviewId(null);
       setEditingDocumentId(null);
       setEditInterviewDraft({});
-      setEditDocumentDraft({});
+      setEditDocumentDraft(DOC_DEFAULT);
     }
   }, [selectedJob, isEditMode]);
 
@@ -632,8 +636,7 @@ const OptionsApp: React.FC = () => {
   };
 
   // Interview Management
-  const handleAddInterview = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddInterview = async () => {
     const title = editInterviewDraft.title;
     const date = editInterviewDraft.date;
     if (!title || !date) return;
@@ -696,11 +699,11 @@ const OptionsApp: React.FC = () => {
   };
 
   // Document Management
-  const handleAddDocument = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddDocument = async () => {
+    console.log("🚀 ~ handleAddDocument ~ editDocumentDraft:", editDocumentDraft)
     const type = editDocumentDraft.type;
-    const label = editDocumentDraft.label;
-    if (!type || !label) return;
+    const label = editDocumentDraft.label ?? '';
+    if (!type) return;
     const newDocument: JobDocument = {
       id: `doc-${Date.now()}`,
       type,
@@ -710,7 +713,7 @@ const OptionsApp: React.FC = () => {
       addedAt: formatTodayISO(),
     };
     setEditDocuments((prev) => [...prev, newDocument]);
-    setEditDocumentDraft({});
+    setEditDocumentDraft(DOC_DEFAULT);
   };
 
   const handleEditDocument = (document: JobDocument) => {
@@ -742,12 +745,12 @@ const OptionsApp: React.FC = () => {
       )
     );
     setEditingDocumentId(null);
-    setEditDocumentDraft({});
+    setEditDocumentDraft(DOC_DEFAULT);
   };
 
   const handleCancelDocumentEdit = () => {
     setEditingDocumentId(null);
-    setEditDocumentDraft({});
+    setEditDocumentDraft(DOC_DEFAULT);
   };
 
   const handleDeleteDocument = (documentId: string) => {
@@ -2448,8 +2451,7 @@ const OptionsApp: React.FC = () => {
                           )}
                         </div>
                       ))}
-                      <form
-                        onSubmit={handleAddInterview}
+                      <div
                         style={{
                           borderTop: "1px dashed var(--border-subtle)",
                           paddingTop: "12px",
@@ -2612,12 +2614,13 @@ const OptionsApp: React.FC = () => {
                           />
                         </div>
                         <button
-                          type="submit"
+                          type="button"
                           className="jt-btn jt-btn--primary jt-btn--sm"
+                          onClick={handleAddInterview}
                         >
                           Add Interview
                         </button>
-                      </form>
+                      </div>
                     </div>
 
                     {/* Document Management */}
@@ -2879,7 +2882,7 @@ const OptionsApp: React.FC = () => {
                                     color: "var(--accent-primary)",
                                   }}
                                 >
-                                  Open Document ↗
+                                  Open ↗
                                 </a>
                               )}
                               {document.fileName && (
@@ -2897,8 +2900,7 @@ const OptionsApp: React.FC = () => {
                           )}
                         </div>
                       ))}
-                      <form
-                        onSubmit={handleAddDocument}
+                      <div
                         style={{
                           borderTop: "1px dashed var(--border-subtle)",
                           paddingTop: "12px",
@@ -2931,7 +2933,7 @@ const OptionsApp: React.FC = () => {
                             <select
                               id="jt-new-doc-type"
                               className="jt-select"
-                              value={editDocumentDraft.type || "resume"}
+                              value={editDocumentDraft.type}
                               onChange={(e) =>
                                 setEditDocumentDraft({
                                   ...editDocumentDraft,
@@ -3021,12 +3023,13 @@ const OptionsApp: React.FC = () => {
                           </div>
                         </div>
                         <button
-                          type="submit"
+                          type="button"
                           className="jt-btn jt-btn--primary jt-btn--sm"
+                          onClick={handleAddDocument}
                         >
                           Add Document
                         </button>
-                      </form>
+                      </div>
                     </div>
 
                     {/* Milestone Checklist */}
@@ -3406,7 +3409,7 @@ const OptionsApp: React.FC = () => {
                                   color: "var(--accent-primary)",
                                 }}
                               >
-                                Open Document ↗
+                                Open ↗
                               </a>
                             )}
                             {document.fileName && (
