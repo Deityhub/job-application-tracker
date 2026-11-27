@@ -25,7 +25,7 @@ shot "screenshot-1-popup.html"      1280,800 screenshot-1.png
 shot "screenshot-2-dashboard.html"  1280,800 screenshot-2.png
 shot "screenshot-3-view-job.html"   1280,800 screenshot-3.png
 shot "screenshot-4-update-job.html" 1280,800 screenshot-4.png
-shot "promo.html"                   560,280  promo-small-440x280.png
+shot "promo.html"                   440,280  promo-small-440x280.png
 shot "logo.html"                    300,300  logo-300.png transparent
 
 echo "done"

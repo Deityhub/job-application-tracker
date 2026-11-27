@@ -672,7 +672,6 @@ const OptionsApp: React.FC = () => {
 
   // Document Management
   const handleAddDocument = async () => {
-    console.log("🚀 ~ handleAddDocument ~ editDocumentDraft:", editDocumentDraft)
     const type = editDocumentDraft.type;
     const label = editDocumentDraft.label ?? '';
     if (!type) return;

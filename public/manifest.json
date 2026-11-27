@@ -1,8 +1,8 @@
 {
   "name": "Job Application Tracker",
   "short_name": "JobTracker",
-  "description": "Track your job applications across LinkedIn, Indeed, Glassdoor, and more. Never lose track of where you've applied.",
-  "version": "1.0.0",
+  "description": "Track your job applications across major job boards and company sites. Never lose track of where you've applied.",
+  "version": "1.0.1",
   "manifest_version": 3,
   "icons": {
     "16": "assets/icons/icon16.png",
@@ -50,7 +50,6 @@
     "alarms",
     "notifications",
     "contextMenus",
-    "scripting",
     "activeTab"
   ],
   "host_permissions": [

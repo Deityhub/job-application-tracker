@@ -109,7 +109,7 @@ npm run lint          # eslint
   happens during the Vite build step (production mode).
 - All data is stored locally via `chrome.storage.local`; no remote servers.
 - The extension requests host permissions only for supported job sites
-  (LinkedIn, Indeed, Glassdoor, Wellfound, Lever, Greenhouse, Workday).
+  (major job boards and company sites).
 - Privacy policy: `privacy.md` (also published at the gist URL in `LISTING.md`).
 EOF
 
