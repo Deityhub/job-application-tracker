@@ -604,7 +604,7 @@ class FloatingPillController {
     // 16x16 Concept B Icon SVG
     const iconWrap = document.createElement("span");
     iconWrap.className = "jt-pill-icon";
-    iconWrap.innerHTML = `
+    const svgHtml = `
       <svg width="16" height="16" viewBox="0 0 128 128" aria-hidden="true">
         <rect x="4" y="4" width="120" height="120" rx="26" fill="#232B32" />
         <path d="M28 20 H68 L86 38 V98 H28 Z" fill="#F1F5F9" />
@@ -621,6 +621,12 @@ class FloatingPillController {
         />
       </svg>
     `;
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svgHtml, "image/svg+xml");
+    const svgEl = doc.documentElement;
+    if (svgEl) {
+      iconWrap.appendChild(svgEl);
+    }
 
     const labelSpan = document.createElement("span");
     labelSpan.className = "jt-pill-label";

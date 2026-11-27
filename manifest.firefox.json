@@ -1,7 +1,7 @@
 {
   "name": "Job Application Tracker",
   "short_name": "JobTracker",
-  "description": "Track your job applications across LinkedIn, Indeed, Glassdoor, and more. Never lose track of where you've applied.",
+  "description": "Track your job applications across major job boards and company sites. Never lose track of where you've applied.",
   "version": "1.0.0",
   "manifest_version": 3,
   "icons": {
@@ -83,8 +83,13 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "job-tracker@deityhub.com",
-      "strict_min_version": "140.0"
+      "id": "job-application-tracker@deityhub.com",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

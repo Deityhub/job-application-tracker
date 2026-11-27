@@ -39,7 +39,7 @@ The extension requests the following permissions, each scoped to its function:
 | `alarms` | Schedule follow-up reminder alarms. |
 | `notifications` | Show local browser notifications for due reminders. |
 | `contextMenus` | Add a "Save to Job Tracker" right-click menu item on job pages. |
-| `scripting` / `activeTab` | Inject the capture pill on job pages so you can save jobs in context. |
+| `activeTab` | Inject the capture pill on job pages so you can save jobs in context. |
 | Host permissions (job sites) | Read job-posting details (title, company, salary, location) from supported job boards so the capture form can be prefilled. |
 
 The extension only accesses job sites you visit. It does not read browsing history or other tabs.

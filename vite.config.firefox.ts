@@ -17,8 +17,8 @@ export default defineConfig({
   build: {
     outDir: 'dist/firefox',
     emptyOutDir: true,
-    sourcemap: false,
-    minify: 'terser',
+    sourcemap: true,
+    minify: false,
     rollupOptions: {
       input: {
         popup: resolve(__dirname, 'src/popup/index.html'),
@@ -29,8 +29,8 @@ export default defineConfig({
       },
       output: {
         entryFileNames: '[name].js',
-        chunkFileNames: 'chunks/[name]-[hash].js',
-        assetFileNames: 'assets/[name]-[hash].[ext]',
+        chunkFileNames: 'chunks/[name].js',
+        assetFileNames: 'assets/[name].[ext]',
       },
     },
   },

@@ -16,25 +16,25 @@ It's a public copy of [`../privacy.md`](../privacy.md), updated automatically wh
 
 **Short description** (Chrome summary ≤132 chars, also used by Edge):
 
-> Track your job applications across LinkedIn, Indeed, Glassdoor, and more. Never lose track of where you've applied.
+> Track your job applications across major job boards and company sites. Never lose track of where you've applied.
 
 **Full description:**
 
-```
+```md
 Job Application Tracker lets you save, organize, and follow up on every job you apply to — all from your browser toolbar.
 
 Apply to a dozen roles and it's easy to forget which company said what, when you last followed up, or where you left off. JobTracker fixes that with one click.
 
 SAVE JOBS IN SECONDS
-• Right-click any job posting on LinkedIn, Indeed, Glassdoor, Wellfound, Lever, Greenhouse, Workday, or any company site and choose "Save to Job Tracker".
-• JobTracker extracts the company, role, salary, location, and source automatically — fill in the rest yourself if you prefer.
-• Or press Alt+J to open the popup and add an application manually.
-• A floating pill appears on job pages so you can save without leaving the tab.
+• Right-click on any job posting and choose "Save to Job Tracker".
+• Job Application Tracker extracts the company, role, salary, location, and source automatically when available and you fill in the rest if you prefer.
+• A floating pill appears on job pages so you can save without leaving the tab. This is only for supported popular platforms.
 
-VISUAL KANBAN BOARD
+VISUAL KANBAN BOARD OR TABLE LISTING
 • Every saved application lands on a Kanban board: Wishlist → Applied → Screening → Interviewing → Offer → Rejected → Withdrawn → Ghosted.
 • Drag applications between stages (or use the popup) to keep your pipeline up to date.
 • All boards render in one horizontal row — scroll to see them all at once.
+• All your job listing can also be viewed on the table.
 
 SET REMINDERS, NEVER GHOST A RECRUITER
 • Set a follow-up date when you save or edit any application.
@@ -49,11 +49,7 @@ LOCAL-FIRST, PRIVATE BY DESIGN
 • No account, no analytics, no servers.
 • Everything stays in your browser (chrome.storage.local).
 • Optional Chrome sync across your signed-in devices.
-
-KEYBOARD & CONTEXT MENU
-• Alt+J opens the popup to quickly add or view jobs.
-• Right-click a page → "Save to Job Tracker".
-• Right-click selected text → "Save as Job Tracker Snippet".
+```
 
 **Search terms / keywords** (Edge allows up to 7, Safari is a 100-char comma list):
 
@@ -106,7 +102,7 @@ Certify all three statements:
 
 **Summary** (≤250 chars):
 
-> Track your job applications across LinkedIn, Indeed, Glassdoor, and more. Save with one click, track on a Kanban board, and get follow-up reminders. Everything stays in your browser.
+> Track your job applications across major job boards and company sites. Save with one click, track on a Kanban board, and get follow-up reminders. Everything stays in your browser.
 
 **Description:** use the full description above.
 
