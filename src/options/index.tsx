@@ -187,7 +187,14 @@ const OptionsApp: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogResultsRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Quick Search Dialog (Cmd/Ctrl+K) state
+  const [searchDialogOpen, setSearchDialogOpen] = useState<boolean>(false);
+  const [dialogSearchQuery, setDialogSearchQuery] = useState<string>("");
+  const [selectedResultIndex, setSelectedResultIndex] = useState<number>(-1);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -367,20 +374,95 @@ const OptionsApp: React.FC = () => {
       });
   }, [jobs, activeNav, statusFilter, searchQuery, sortField, sortAsc]);
 
-  // Keyboard shortcut: Cmd/Ctrl+K focuses the search bar
+  // Search dialog results (global, ignores nav/status filters)
+  const dialogSearchResults = useMemo(() => {
+    const q = dialogSearchQuery.toLowerCase().trim();
+    if (!q) return [];
+    return jobs.filter(
+      (job) =>
+        job.company.toLowerCase().includes(q) ||
+        job.position.toLowerCase().includes(q) ||
+        (job.notes || "").toLowerCase().includes(q) ||
+        (job.snippet || "").toLowerCase().includes(q)
+    );
+  }, [jobs, dialogSearchQuery]);
+
+  // Select a search result: close dialog + open job detail overlay
+  const handleSelectSearchResult = useCallback((jobId: string) => {
+    setSearchDialogOpen(false);
+    setDialogSearchQuery("");
+    setSelectedJobIdWithUrl(jobId);
+  }, [setSelectedJobIdWithUrl]);
+
+  // Keyboard shortcut: Cmd/Ctrl+K opens the quick search dialog;
+  // while open, arrow keys navigate results and Enter selects.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+        setSearchDialogOpen(true);
+        setDialogSearchQuery("");
+        setSelectedResultIndex(-1);
+        return;
+      }
+
+      if (!searchDialogOpen) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSearchDialogOpen(false);
+        setDialogSearchQuery("");
+        setSelectedResultIndex(-1);
+        return;
+      }
+
+      if (dialogSearchResults.length === 0) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSelectedResultIndex((prev) =>
+          prev >= dialogSearchResults.length - 1 ? 0 : prev + 1
+        );
+        return;
+      }
+
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelectedResultIndex((prev) =>
+          prev <= 0 ? dialogSearchResults.length - 1 : prev - 1
+        );
+        return;
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const selected = dialogSearchResults[selectedResultIndex];
+        if (selected) {
+          handleSelectSearchResult(selected.id);
+        }
         return;
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [
+    searchDialogOpen,
+    dialogSearchResults,
+    selectedResultIndex,
+    handleSelectSearchResult,
+  ]);
+
+  // Scroll the selected search result into view
+  useEffect(() => {
+    if (!searchDialogOpen || !dialogResultsRef.current) return;
+    const selectedEl = dialogResultsRef.current.querySelector(
+      '[data-selected="true"]'
+    ) as HTMLElement | null;
+    if (selectedEl) {
+      selectedEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [searchDialogOpen, selectedResultIndex, dialogSearchResults]);
 
   /* ========================================================================
      CRUD & Interactive Handlers
@@ -3463,6 +3545,117 @@ const OptionsApp: React.FC = () => {
                   </div>
                 </>
               )}
+            </div>
+          </aside>
+        </>
+      )}
+
+      {/* Quick Search Dialog (Cmd/Ctrl+K) */}
+      {searchDialogOpen && (
+        <>
+          <div
+            className="search-dialog-backdrop is-open"
+            onClick={() => setSearchDialogOpen(false)}
+            role="presentation"
+          />
+          <aside className="search-dialog-panel" aria-label="Quick Search Results">
+            <div className="search-dialog-header">
+              <span className="search-dialog-title">Search everything…</span>
+              <button
+                type="button"
+                className="search-dialog-close"
+                title="Close search (Esc)"
+                aria-label="Close search dialog"
+                onClick={() => setSearchDialogOpen(false)}
+              >
+                Esc
+              </button>
+            </div>
+            <div className="search-dialog-input-wrap">
+              <input
+                ref={dialogSearchInputRef}
+                type="search"
+                className="search-dialog-input"
+                placeholder="Search company, role, notes…"
+                value={dialogSearchQuery}
+                onChange={(e) => {
+                  setDialogSearchQuery(e.target.value);
+                  setSelectedResultIndex(-1);
+                }}
+                autoFocus
+              />
+            </div>
+            <div
+              className="search-dialog-results"
+              ref={dialogResultsRef}
+            >
+              {dialogSearchQuery.trim() === "" ? (
+                <div className="search-dialog-empty">
+                  <div className="search-dialog-empty-title">Start typing</div>
+                  <div className="search-dialog-hint">
+                    Search company, role, notes, or snippets.
+                  </div>
+                </div>
+              ) : dialogSearchResults.length === 0 ? (
+                <div className="search-dialog-empty">
+                  <div className="search-dialog-empty-title">
+                    No matches found
+                  </div>
+                  <div className="search-dialog-hint">
+                    Try a different company, role, or keyword.
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <span className="search-dialog-section-label">
+                    Suggestions
+                  </span>
+                  {dialogSearchResults.map((job, idx) => (
+                    <div
+                      key={job.id}
+                      className={`search-dialog-result-item ${
+                        selectedResultIndex === idx
+                          ? "is-selected"
+                          : ""
+                      }`}
+                      data-selected={selectedResultIndex === idx}
+                      onClick={() => handleSelectSearchResult(job.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSelectSearchResult(job.id);
+                        }
+                      }}
+                    >
+                      <div className="search-dialog-result-avatar">
+                        {job.company.charAt(0)}
+                      </div>
+                      <div className="search-dialog-result-info">
+                        <div className="search-dialog-result-company">
+                          {job.company}
+                        </div>
+                        <div className="search-dialog-result-role">
+                          {job.position}
+                        </div>
+                      </div>
+                      <div className="search-dialog-result-meta">
+                        {STATUS_CONFIG[job.status]?.label || job.status}
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className="search-dialog-footer">
+              <div className="search-dialog-kbd">
+                <kbd>↑</kbd><kbd>↓</kbd> to navigate{" "}
+                <kbd>↵</kbd> to open
+              </div>
+              <div className="search-dialog-kbd">
+                <kbd>Esc</kbd> to close
+              </div>
             </div>
           </aside>
         </>
