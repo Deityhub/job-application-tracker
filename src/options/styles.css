@@ -200,6 +200,20 @@ body,
   flex-shrink: 0;
 }
 
+/* Support Button (Buy Me a Coffee) */
+.sidebar-support-wrap {
+  padding-top: 12px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
+}
+
+.sidebar-support-wrap .jt-btn {
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
 .sidebar-stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -1260,6 +1260,27 @@ const OptionsApp: React.FC = () => {
           </nav>
         </div>
 
+<div>
+
+        {/* Support Button */}
+        <div className="sidebar-support-wrap">
+          <button
+            type="button"
+            className="jt-btn jt-btn--slate jt-btn--full"
+            onClick={() => {
+              window.open(
+                "https://buymeacoffee.com/deityhub",
+                "_blank",
+                "noopener,noreferrer"
+              );
+            }}
+            aria-label="Buy me a coffee"
+          >
+            <span>☕</span>
+            <span>Buy me a coffee</span>
+          </button>
+        </div>
+
         {/* Bottom Pipeline Snapshot */}
         <div className="sidebar-footer">
           <div className="sidebar-section-label">Pipeline Snapshot</div>
@@ -1276,6 +1297,7 @@ const OptionsApp: React.FC = () => {
             </div>
           </div>
         </div>
+</div>
       </aside>
 
       {/* ====================================================================
