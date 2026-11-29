@@ -1386,70 +1386,7 @@ const PopupApp: React.FC = () => {
                     </button>
                   </div>
                 ))
-            : reminders.slice(0, 5).map((item) => (
-                <div
-                  key={item.id}
-                  className={`jt-reminder-item ${item.dismissed ? "is-dismissed" : ""}`}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    padding: "6px 8px",
-                    borderRadius: "var(--radius-md)",
-                    backgroundColor: item.dismissed
-                      ? "var(--bg-subtle)"
-                      : "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    marginBottom: "4px",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.dismissed}
-                    onChange={() => handleToggleReminder(item.id)}
-                    style={{ marginTop: "2px" }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      className="jt-mono"
-                      style={{
-                        fontSize: "var(--text-xs)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {item.type === "interview" ? "Interview" : "Follow-up"} •{" "}
-                      {formatDateTime(item.date)}
-                    </div>
-                    <div
-                      className="jt-truncate"
-                      style={{
-                        textDecoration: item.dismissed
-                          ? "line-through"
-                          : "none",
-                        color: item.dismissed
-                          ? "var(--text-muted)"
-                          : "var(--text-primary)",
-                      }}
-                    >
-                      {item.message}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteReminder(item.id)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--color-danger-fg)",
-                      padding: 0,
-                      fontSize: "12px",
-                    }}
-                  >
-                    <XIcon size={14} strokeWidth={2} />
-                  </button>
-                </div>
-              ))}
+            : null}
 
           <form className="popup-reminder-add" onSubmit={handleAddReminder}>
             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
@@ -1461,7 +1398,7 @@ const PopupApp: React.FC = () => {
                 onChange={(e) => setNewReminderText(e.target.value)}
                 style={{ flex: 1 }}
               />
-              <div style={{ maxWidth: "260px", flexShrink: 0 }}>
+              <div style={{ maxWidth: "202px", flexShrink: 0 }}>
                 <DateTimePicker
                   value={newReminderDate}
                   onChange={(v) => setNewReminderDate(v ?? "")}
