@@ -40,8 +40,6 @@ import {
   X as XIcon,
   Trash as TrashIcon,
   Search,
-  ArrowUp,
-  ArrowDown,
 } from "@shared/icons";
 import BrandIcon from "@/shared/icons/BrandIcon";
 
@@ -369,66 +367,20 @@ const OptionsApp: React.FC = () => {
       });
   }, [jobs, activeNav, statusFilter, searchQuery, sortField, sortAsc]);
 
-  // Upgrade 4: Keyboard-First Navigation (Cmd/Ctrl+K, /, Escape, ArrowUp/ArrowDown)
+  // Keyboard shortcut: Cmd/Ctrl+K focuses the search bar
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName || "";
-      const isTyping =
-        activeTag === "INPUT" ||
-        activeTag === "TEXTAREA" ||
-        activeTag === "SELECT";
-
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
         return;
       }
-
-      if (e.key === "/" && !isTyping) {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        return;
-      }
-
-      if (e.key === "Escape") {
-        if (isTyping && document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
-        } else if (confirmDeleteId) {
-          setConfirmDeleteId(null);
-        } else if (isAddOpen) {
-          setIsAddOpen(false);
-        } else if (selectedJobId) {
-          setSelectedJobIdWithUrl(null);
-        }
-        return;
-      }
-
-      if (
-        !isTyping &&
-        (e.key === "ArrowDown" || e.key === "ArrowUp") &&
-        filteredJobs.length > 0
-      ) {
-        e.preventDefault();
-        const currentIndex = filteredJobs.findIndex(
-          (j) => j.id === selectedJobId
-        );
-        if (e.key === "ArrowDown") {
-          const nextIdx =
-            currentIndex < filteredJobs.length - 1 ? currentIndex + 1 : 0;
-          setSelectedJobIdWithUrl(filteredJobs[nextIdx].id);
-        } else {
-          const prevIdx =
-            currentIndex > 0 ? currentIndex - 1 : filteredJobs.length - 1;
-          setSelectedJobIdWithUrl(filteredJobs[prevIdx].id);
-        }
-      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmDeleteId, isAddOpen, selectedJobId, filteredJobs]);
+  }, []);
 
   /* ========================================================================
      CRUD & Interactive Handlers
@@ -1093,17 +1045,14 @@ const OptionsApp: React.FC = () => {
           <div className="shortcut-grid">
             <span>Focus application search bar</span>
             <span>
-              <kbd className="jt-kbd">⌘K</kbd> or{" "}
-              <kbd className="jt-kbd">/</kbd>
+              <kbd className="jt-kbd">⌘K</kbd> (Mac) /{" "}
+              <kbd className="jt-kbd">Ctrl+K</kbd> (Windows/Linux)
             </span>
-            <span>Step through application rows</span>
+            <span>Open extension popup</span>
             <span>
-              <kbd className="jt-kbd">↑</kbd> / <kbd className="jt-kbd">↓</kbd>
+              <kbd className="jt-kbd">⌥J</kbd> (Mac) /{" "}
+              <kbd className="jt-kbd">Alt+J</kbd> (Windows/Linux)
             </span>
-            <span>Close detail overlay or active modal</span>
-            <kbd className="jt-kbd">Esc</kbd>
-            <span>Save new job from toolbar popup</span>
-            <kbd className="jt-kbd">Enter</kbd>
           </div>
         </section>
 
@@ -1419,10 +1368,6 @@ const OptionsApp: React.FC = () => {
                 <span>
                   Showing <strong>{filteredJobs.length}</strong>{" "}
                   {filteredJobs.length === 1 ? "role" : "roles"}
-                </span>
-                <span>
-                  <kbd className="jt-kbd"><ArrowUp size={12} /></kbd>{" "}
-                  <kbd className="jt-kbd"><ArrowDown size={12} /></kbd> navigate
                 </span>
               </div>
             </div>

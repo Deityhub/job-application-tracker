@@ -1216,7 +1216,6 @@ const PopupApp: React.FC = () => {
                 <div className="jt-field">
                   <label className="jt-label" htmlFor="jt-cap-notes">
                     <span>Notes</span>
-                    <span className="jt-label-hint">Press Enter to save</span>
                   </label>
                   <textarea
                     id="jt-cap-notes"
@@ -1225,12 +1224,6 @@ const PopupApp: React.FC = () => {
                     placeholder="Remote policy, stack match, referral..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        formRef.current?.requestSubmit();
-                      }
-                    }}
                   />
                 </div>
 
