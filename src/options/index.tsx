@@ -40,6 +40,8 @@ import {
   X as XIcon,
   Trash as TrashIcon,
   Search,
+  ArrowUp as SortAscIcon,
+  ArrowDown as SortDescIcon,
 } from "@shared/icons";
 import BrandIcon from "@/shared/icons/BrandIcon";
 
@@ -1509,32 +1511,44 @@ const OptionsApp: React.FC = () => {
                     <thead>
                       <tr>
                         <th onClick={() => handleSort("company")}>
-                          Company{" "}
-                          {sortField === "company"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          <span className="sort-label">
+                            Company{" "}
+                            {sortField === "company"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                         <th onClick={() => handleSort("position")}>
-                          Role{" "}
-                          {sortField === "position"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          <span className="sort-label">
+                            Role{" "}
+                            {sortField === "position"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                         <th onClick={() => handleSort("status")}>
-                          Stage{" "}
-                          {sortField === "status" ? (sortAsc ? "↑" : "↓") : "↕"}
+                          <span className="sort-label">
+                            Stage{" "}
+                            {sortField === "status"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                         <th onClick={() => handleSort("appliedDate")}>
-                          Date Saved{" "}
-                          {sortField === "appliedDate"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          <span className="sort-label">
+                            Date Saved{" "}
+                            {sortField === "appliedDate"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                       </tr>
                     </thead>
