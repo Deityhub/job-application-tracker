@@ -844,6 +844,20 @@ body,
   width: 100%;
 }
 
+.jt-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jt-field-row-label {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
 /* Confirm bar styling */
 .jt-confirm-bar {
   display: flex;

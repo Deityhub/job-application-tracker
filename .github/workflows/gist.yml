@@ -38,13 +38,13 @@ jobs:
           fi
         env:
           GIST_ID: ${{ secrets.GIST_ID }}
-          GITHUB_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
 
       - name: Update public gist
         if: steps.check-secrets.outputs.skip == 'false'
         env:
           GIST_ID: ${{ secrets.GIST_ID }}
-          GITHUB_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
         run: |
           node -e "
             const fs = require('fs');
@@ -54,7 +54,7 @@ jobs:
           "
 
           RESPONSE=$(curl -s -X PATCH "https://api.github.com/gists/${GIST_ID}" \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Authorization: Bearer $GIST_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
             -d @/tmp/gist-body.json)

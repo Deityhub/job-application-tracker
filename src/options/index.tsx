@@ -924,13 +924,11 @@ const OptionsApp: React.FC = () => {
           <div className="settings-card-desc">
             Defaults applied when new applications are captured.
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Auto-detect source from URL
-              <span className="jt-label-hint">
-                Infer LinkedIn/Indeed/etc. from the posting URL
-              </span>
-            </label>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+              <span>Auto-detect source from URL</span>
+              <span className="jt-label-hint">Infer LinkedIn/Indeed/etc. from the posting URL</span>
+            </section>
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
@@ -964,34 +962,32 @@ const OptionsApp: React.FC = () => {
               </button>
             </div>
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Default follow-up reminder (days)
-              <span className="jt-label-hint">
-                Days after applying to prompt a follow-up
-              </span>
-            </label>
-            <input
-              type="number"
-              className="jt-input"
-              min="1"
-              max="90"
-              value={settings.reminderDefaultDays}
-              onChange={(e) =>
-                handleSettingsChange(
-                  "reminderDefaultDays",
-                  parseInt(e.target.value) || 7
-                )
-              }
-            />
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+              <span>Default follow-up reminder (days)</span>
+              <span className="jt-label-hint">Days after applying to prompt a follow-up</span>
+            </section>
+            <div style={{ width: '80px' }}>
+              <input
+                type="number"
+                className="jt-input"
+                min="1"
+                max="90"
+                value={settings.reminderDefaultDays}
+                onChange={(e) =>
+                  handleSettingsChange(
+                    "reminderDefaultDays",
+                    parseInt(e.target.value) || 7
+                  )
+                }
+              />
+            </div>
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Compact view
-              <span className="jt-label-hint">
-                Tighter rows in table & board views
-              </span>
-            </label>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+              <span>Compact view</span>
+              <span className="jt-label-hint">Tigher rows in table & board views</span>
+            </section>
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
@@ -1017,13 +1013,11 @@ const OptionsApp: React.FC = () => {
               </button>
             </div>
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Show notifications
-              <span className="jt-label-hint">
-                Browser reminders and toast alerts
-              </span>
-            </label>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+                <span>Show notifications</span>
+                <span className="jt-label-hint">Browser reminders and toast alerts</span>
+            </section>
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
