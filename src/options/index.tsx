@@ -27,6 +27,13 @@ import {
 } from "@shared/types";
 import { DEFAULT_SETTINGS, settingsStorage } from "@shared/storage";
 import { DatePicker, DateTimePicker } from "@shared/components";
+import {
+  Currency,
+  SUPPORTED_CURRENCIES,
+  CURRENCY_LABELS,
+  prepareSalaryForStorage,
+  formatSalary,
+} from "@shared/currency";
 import "./styles.css";
 import { formatDate, formatDateTime } from "@shared/utils";
 import {
@@ -149,6 +156,12 @@ const OptionsApp: React.FC = () => {
     setSelectedJobId(jobId);
     updateUrlJobId(jobId);
   }, [updateUrlJobId]);
+
+  // Close overlay and reset edit mode
+  const closeOverlay = useCallback(() => {
+    setSelectedJobIdWithUrl(null);
+    setIsEditMode(false);
+  }, [setSelectedJobIdWithUrl]);
   const [readerNotes, setReaderNotes] = useState<string>("");
   const [readerSnippet, setReaderSnippet] = useState<string>("");
   const [newCheckText, setNewCheckText] = useState<string>("");
@@ -159,7 +172,7 @@ const OptionsApp: React.FC = () => {
   const [newTitle, setNewTitle] = useState<string>("");
   const [newCompany, setNewCompany] = useState<string>("");
   const [newSalary, setNewSalary] = useState<string>("");
-  const [newCurrency, setNewCurrency] = useState<"USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD">("USD");
+  const [newCurrency, setNewCurrency] = useState<Currency>("USD");
   const [newUrl, setNewUrl] = useState<string>("");
 
   // Kanban Drag-and-Drop State
@@ -329,6 +342,7 @@ const OptionsApp: React.FC = () => {
         source: selectedJob.source,
         appliedDate: isoToDate(selectedJob.appliedDate),
         salaryRange: selectedJob.salaryRange,
+        currency: selectedJob.currency,
         contactPerson: selectedJob.contactPerson,
         contactEmail: selectedJob.contactEmail,
         followUpDate: isoToDate(selectedJob.followUpDate),
@@ -490,8 +504,7 @@ const OptionsApp: React.FC = () => {
       company: newCompany.trim(),
       position: newTitle.trim(),
       url: newUrl.trim() || "https://example.com",
-      salaryRange: newSalary.trim() || undefined,
-      currency: newCurrency || undefined,
+      ...prepareSalaryForStorage({ salary: newSalary.trim(), currency: newCurrency }),
       status: "wishlist",
       appliedDate: today,
       updatedDate: today,
@@ -618,6 +631,10 @@ const OptionsApp: React.FC = () => {
       appliedDate: editForm.appliedDate ? new Date(editForm.appliedDate + "T00:00:00").toISOString() : undefined,
       followUpDate: editForm.followUpDate ? new Date(editForm.followUpDate + "T00:00:00").toISOString() : undefined,
       interviewDate: editForm.interviewDate ? new Date(editForm.interviewDate).toISOString() : undefined,
+      ...prepareSalaryForStorage({
+        salary: editForm.salaryRange || "",
+        currency: editForm.currency,
+      }),
     };
 
     const updated = jobs.map((job) =>
@@ -1424,11 +1441,11 @@ const OptionsApp: React.FC = () => {
                     id="opt-add-currency"
                     className="jt-select"
                     value={newCurrency}
-                    onChange={(e) => setNewCurrency(e.target.value as "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD")}
+                    onChange={(e) => setNewCurrency(e.target.value as Currency)}
                   >
-                    {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map((cur) => (
+                    {SUPPORTED_CURRENCIES.map((cur) => (
                       <option key={cur} value={cur}>
-                        {cur}
+                        {CURRENCY_LABELS[cur]}
                       </option>
                     ))}
                   </select>
@@ -1720,7 +1737,7 @@ const OptionsApp: React.FC = () => {
           <div
             className={`job-detail-backdrop ${selectedJob ? "is-open" : ""}`}
             role="presentation"
-            onClick={() => setSelectedJobIdWithUrl(null)}
+            onClick={() => closeOverlay()}
           />
           <aside
             className="job-detail-panel"
@@ -1770,7 +1787,7 @@ const OptionsApp: React.FC = () => {
                   className="job-detail-close-btn"
                   title="Close detail overlay (Esc)"
                   aria-label="Close details overlay"
-                  onClick={() => setSelectedJobIdWithUrl(null)}
+                  onClick={() => closeOverlay()}
                 >
                   <XIcon size={16} strokeWidth={2} />
                 </button>
@@ -1835,16 +1852,10 @@ const OptionsApp: React.FC = () => {
                       className="jt-mono"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {isEditMode
-                        ? editForm.salaryRange
-                        : selectedJob.salaryRange}
-                      {isEditMode
-                        ? editForm.currency
-                          ? ` ${editForm.currency}`
-                          : ""
-                        : selectedJob.currency
-                        ? ` ${selectedJob.currency}`
-                        : ""}
+                      {formatSalary(
+                        isEditMode ? editForm.salaryRange : selectedJob.salaryRange,
+                        isEditMode ? editForm.currency : selectedJob.currency
+                      )}
                     </span>
                   )}
                 </div>
@@ -1936,30 +1947,19 @@ const OptionsApp: React.FC = () => {
                         <select
                           id="jt-edit-currency"
                           className="jt-select"
-                          value={editForm.currency || "USD"}
+                          value={editForm.currency || "other"}
                           onChange={(e) =>
                             handleEditFormChange(
                               "currency",
-                              e.target.value as
-                                | "USD"
-                                | "EUR"
-                                | "GBP"
-                                | "JPY"
-                                | "CAD"
-                                | "AUD"
-                                | "INR"
-                                | "SGD"
-                                | undefined
+                              e.target.value as Currency | undefined
                             )
                           }
                         >
-                          {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map(
-                            (cur) => (
-                              <option key={cur} value={cur}>
-                                {cur}
-                              </option>
-                            ),
-                          )}
+                          {SUPPORTED_CURRENCIES.map((cur) => (
+                            <option key={cur} value={cur}>
+                              {CURRENCY_LABELS[cur]}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div className="jt-field">

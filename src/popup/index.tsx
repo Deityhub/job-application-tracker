@@ -24,6 +24,12 @@ import { formatDate, formatDateTime } from "@shared/utils";
 import { DatePicker, DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { Sun, Moon, X as XIcon } from "@shared/icons";
+import {
+  Currency,
+  SUPPORTED_CURRENCIES,
+  CURRENCY_LABELS,
+  prepareSalaryForStorage,
+} from "@shared/currency";
 import BrandIcon from "@/shared/icons/BrandIcon";
 
 /* ==========================================================================
@@ -189,9 +195,7 @@ const PopupApp: React.FC = () => {
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [salary, setSalary] = useState("");
-  const [currency, setCurrency] = useState<
-    "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD"
-  >("USD");
+  const [currency, setCurrency] = useState<Currency>("USD");
   const [location, setLocation] = useState("");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
@@ -407,8 +411,7 @@ const PopupApp: React.FC = () => {
       location: location.trim() || undefined,
       url: url.trim(),
       source: source === "manual" ? undefined : source,
-      salaryRange: salary.trim() || undefined,
-      currency: currency || undefined,
+      ...prepareSalaryForStorage({ salary: salary.trim(), currency }),
       status: status,
       appliedDate: now,
       updatedDate: now,
@@ -469,7 +472,10 @@ const PopupApp: React.FC = () => {
             followUpDate: followUpTimestamp,
             tags: dupTags,
             source: dupSource,
-            salaryRange: dupSalary.trim() || undefined,
+            ...prepareSalaryForStorage({
+              salary: dupSalary.trim(),
+              currency: existingJob?.currency,
+            }),
             updatedDate: now,
           }
         : j
@@ -593,6 +599,7 @@ const PopupApp: React.FC = () => {
       ? `${baseUrl}?jobId=${encodeURIComponent(jobId)}`
       : baseUrl;
     chrome.tabs.create({ url: targetUrl });
+    window.close();
   };
 
   const togglePopupTheme = async () => {
@@ -1026,31 +1033,12 @@ const PopupApp: React.FC = () => {
                       className="jt-select"
                       value={currency}
                       onChange={(e) =>
-                        setCurrency(
-                          e.target.value as
-                            | "USD"
-                            | "EUR"
-                            | "GBP"
-                            | "JPY"
-                            | "CAD"
-                            | "AUD"
-                            | "INR"
-                            | "SGD"
-                        )
+                        setCurrency(e.target.value as Currency)
                       }
                     >
-                      {[
-                        "USD",
-                        "EUR",
-                        "GBP",
-                        "JPY",
-                        "CAD",
-                        "AUD",
-                        "INR",
-                        "SGD",
-                      ].map((cur) => (
+                      {SUPPORTED_CURRENCIES.map((cur) => (
                         <option key={cur} value={cur}>
-                          {cur}
+                          {CURRENCY_LABELS[cur]}
                         </option>
                       ))}
                     </select>
