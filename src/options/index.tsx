@@ -27,6 +27,13 @@ import {
 } from "@shared/types";
 import { DEFAULT_SETTINGS, settingsStorage } from "@shared/storage";
 import { DatePicker, DateTimePicker } from "@shared/components";
+import {
+  Currency,
+  SUPPORTED_CURRENCIES,
+  CURRENCY_LABELS,
+  prepareSalaryForStorage,
+  formatSalary,
+} from "@shared/currency";
 import "./styles.css";
 import { formatDate, formatDateTime } from "@shared/utils";
 import {
@@ -40,8 +47,8 @@ import {
   X as XIcon,
   Trash as TrashIcon,
   Search,
-  ArrowUp,
-  ArrowDown,
+  ArrowUp as SortAscIcon,
+  ArrowDown as SortDescIcon,
 } from "@shared/icons";
 import BrandIcon from "@/shared/icons/BrandIcon";
 
@@ -149,6 +156,12 @@ const OptionsApp: React.FC = () => {
     setSelectedJobId(jobId);
     updateUrlJobId(jobId);
   }, [updateUrlJobId]);
+
+  // Close overlay and reset edit mode
+  const closeOverlay = useCallback(() => {
+    setSelectedJobIdWithUrl(null);
+    setIsEditMode(false);
+  }, [setSelectedJobIdWithUrl]);
   const [readerNotes, setReaderNotes] = useState<string>("");
   const [readerSnippet, setReaderSnippet] = useState<string>("");
   const [newCheckText, setNewCheckText] = useState<string>("");
@@ -159,7 +172,7 @@ const OptionsApp: React.FC = () => {
   const [newTitle, setNewTitle] = useState<string>("");
   const [newCompany, setNewCompany] = useState<string>("");
   const [newSalary, setNewSalary] = useState<string>("");
-  const [newCurrency, setNewCurrency] = useState<"USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD">("USD");
+  const [newCurrency, setNewCurrency] = useState<Currency>("USD");
   const [newUrl, setNewUrl] = useState<string>("");
 
   // Kanban Drag-and-Drop State
@@ -189,7 +202,14 @@ const OptionsApp: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogResultsRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Quick Search Dialog (Cmd/Ctrl+K) state
+  const [searchDialogOpen, setSearchDialogOpen] = useState<boolean>(false);
+  const [dialogSearchQuery, setDialogSearchQuery] = useState<string>("");
+  const [selectedResultIndex, setSelectedResultIndex] = useState<number>(-1);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -322,6 +342,7 @@ const OptionsApp: React.FC = () => {
         source: selectedJob.source,
         appliedDate: isoToDate(selectedJob.appliedDate),
         salaryRange: selectedJob.salaryRange,
+        currency: selectedJob.currency,
         contactPerson: selectedJob.contactPerson,
         contactEmail: selectedJob.contactEmail,
         followUpDate: isoToDate(selectedJob.followUpDate),
@@ -369,66 +390,95 @@ const OptionsApp: React.FC = () => {
       });
   }, [jobs, activeNav, statusFilter, searchQuery, sortField, sortAsc]);
 
-  // Upgrade 4: Keyboard-First Navigation (Cmd/Ctrl+K, /, Escape, ArrowUp/ArrowDown)
+  // Search dialog results (global, ignores nav/status filters)
+  const dialogSearchResults = useMemo(() => {
+    const q = dialogSearchQuery.toLowerCase().trim();
+    if (!q) return [];
+    return jobs.filter(
+      (job) =>
+        job.company.toLowerCase().includes(q) ||
+        job.position.toLowerCase().includes(q) ||
+        (job.notes || "").toLowerCase().includes(q) ||
+        (job.snippet || "").toLowerCase().includes(q)
+    );
+  }, [jobs, dialogSearchQuery]);
+
+  // Select a search result: close dialog + open job detail overlay
+  const handleSelectSearchResult = useCallback((jobId: string) => {
+    setSearchDialogOpen(false);
+    setDialogSearchQuery("");
+    setSelectedJobIdWithUrl(jobId);
+  }, [setSelectedJobIdWithUrl]);
+
+  // Keyboard shortcut: Cmd/Ctrl+K opens the quick search dialog;
+  // while open, arrow keys navigate results and Enter selects.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName || "";
-      const isTyping =
-        activeTag === "INPUT" ||
-        activeTag === "TEXTAREA" ||
-        activeTag === "SELECT";
-
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+        setSearchDialogOpen(true);
+        setDialogSearchQuery("");
+        setSelectedResultIndex(-1);
         return;
       }
 
-      if (e.key === "/" && !isTyping) {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        return;
-      }
+      if (!searchDialogOpen) return;
 
       if (e.key === "Escape") {
-        if (isTyping && document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
-        } else if (confirmDeleteId) {
-          setConfirmDeleteId(null);
-        } else if (isAddOpen) {
-          setIsAddOpen(false);
-        } else if (selectedJobId) {
-          setSelectedJobIdWithUrl(null);
-        }
+        e.preventDefault();
+        setSearchDialogOpen(false);
+        setDialogSearchQuery("");
+        setSelectedResultIndex(-1);
         return;
       }
 
-      if (
-        !isTyping &&
-        (e.key === "ArrowDown" || e.key === "ArrowUp") &&
-        filteredJobs.length > 0
-      ) {
+      if (dialogSearchResults.length === 0) return;
+
+      if (e.key === "ArrowDown") {
         e.preventDefault();
-        const currentIndex = filteredJobs.findIndex(
-          (j) => j.id === selectedJobId
+        setSelectedResultIndex((prev) =>
+          prev >= dialogSearchResults.length - 1 ? 0 : prev + 1
         );
-        if (e.key === "ArrowDown") {
-          const nextIdx =
-            currentIndex < filteredJobs.length - 1 ? currentIndex + 1 : 0;
-          setSelectedJobIdWithUrl(filteredJobs[nextIdx].id);
-        } else {
-          const prevIdx =
-            currentIndex > 0 ? currentIndex - 1 : filteredJobs.length - 1;
-          setSelectedJobIdWithUrl(filteredJobs[prevIdx].id);
+        return;
+      }
+
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelectedResultIndex((prev) =>
+          prev <= 0 ? dialogSearchResults.length - 1 : prev - 1
+        );
+        return;
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const selected = dialogSearchResults[selectedResultIndex];
+        if (selected) {
+          handleSelectSearchResult(selected.id);
         }
+        return;
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmDeleteId, isAddOpen, selectedJobId, filteredJobs]);
+  }, [
+    searchDialogOpen,
+    dialogSearchResults,
+    selectedResultIndex,
+    handleSelectSearchResult,
+  ]);
+
+  // Scroll the selected search result into view
+  useEffect(() => {
+    if (!searchDialogOpen || !dialogResultsRef.current) return;
+    const selectedEl = dialogResultsRef.current.querySelector(
+      '[data-selected="true"]'
+    ) as HTMLElement | null;
+    if (selectedEl) {
+      selectedEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [searchDialogOpen, selectedResultIndex, dialogSearchResults]);
 
   /* ========================================================================
      CRUD & Interactive Handlers
@@ -454,8 +504,7 @@ const OptionsApp: React.FC = () => {
       company: newCompany.trim(),
       position: newTitle.trim(),
       url: newUrl.trim() || "https://example.com",
-      salaryRange: newSalary.trim() || undefined,
-      currency: newCurrency || undefined,
+      ...prepareSalaryForStorage({ salary: newSalary.trim(), currency: newCurrency }),
       status: "wishlist",
       appliedDate: today,
       updatedDate: today,
@@ -582,6 +631,10 @@ const OptionsApp: React.FC = () => {
       appliedDate: editForm.appliedDate ? new Date(editForm.appliedDate + "T00:00:00").toISOString() : undefined,
       followUpDate: editForm.followUpDate ? new Date(editForm.followUpDate + "T00:00:00").toISOString() : undefined,
       interviewDate: editForm.interviewDate ? new Date(editForm.interviewDate).toISOString() : undefined,
+      ...prepareSalaryForStorage({
+        salary: editForm.salaryRange || "",
+        currency: editForm.currency,
+      }),
     };
 
     const updated = jobs.map((job) =>
@@ -924,13 +977,11 @@ const OptionsApp: React.FC = () => {
           <div className="settings-card-desc">
             Defaults applied when new applications are captured.
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Auto-detect source from URL
-              <span className="jt-label-hint">
-                Infer LinkedIn/Indeed/etc. from the posting URL
-              </span>
-            </label>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+              <span>Auto-detect source from URL</span>
+              <span className="jt-label-hint">Infer LinkedIn/Indeed/etc. from the posting URL</span>
+            </section>
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
@@ -964,34 +1015,32 @@ const OptionsApp: React.FC = () => {
               </button>
             </div>
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Default follow-up reminder (days)
-              <span className="jt-label-hint">
-                Days after applying to prompt a follow-up
-              </span>
-            </label>
-            <input
-              type="number"
-              className="jt-input"
-              min="1"
-              max="90"
-              value={settings.reminderDefaultDays}
-              onChange={(e) =>
-                handleSettingsChange(
-                  "reminderDefaultDays",
-                  parseInt(e.target.value) || 7
-                )
-              }
-            />
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+              <span>Default follow-up reminder (days)</span>
+              <span className="jt-label-hint">Days after applying to prompt a follow-up</span>
+            </section>
+            <div style={{ width: '80px' }}>
+              <input
+                type="number"
+                className="jt-input"
+                min="1"
+                max="90"
+                value={settings.reminderDefaultDays}
+                onChange={(e) =>
+                  handleSettingsChange(
+                    "reminderDefaultDays",
+                    parseInt(e.target.value) || 7
+                  )
+                }
+              />
+            </div>
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Compact view
-              <span className="jt-label-hint">
-                Tighter rows in table & board views
-              </span>
-            </label>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+              <span>Compact view</span>
+              <span className="jt-label-hint">Tigher rows in table & board views</span>
+            </section>
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
@@ -1017,13 +1066,11 @@ const OptionsApp: React.FC = () => {
               </button>
             </div>
           </div>
-          <div className="jt-field">
-            <label className="jt-label">
-              Show notifications
-              <span className="jt-label-hint">
-                Browser reminders and toast alerts
-              </span>
-            </label>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+                <span>Show notifications</span>
+                <span className="jt-label-hint">Browser reminders and toast alerts</span>
+            </section>
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
@@ -1099,17 +1146,14 @@ const OptionsApp: React.FC = () => {
           <div className="shortcut-grid">
             <span>Focus application search bar</span>
             <span>
-              <kbd className="jt-kbd">⌘K</kbd> or{" "}
-              <kbd className="jt-kbd">/</kbd>
+              <kbd className="jt-kbd">⌘K</kbd> (Mac) /{" "}
+              <kbd className="jt-kbd">Ctrl+K</kbd> (Windows/Linux)
             </span>
-            <span>Step through application rows</span>
+            <span>Open extension popup</span>
             <span>
-              <kbd className="jt-kbd">↑</kbd> / <kbd className="jt-kbd">↓</kbd>
+              <kbd className="jt-kbd">⌥J</kbd> (Mac) /{" "}
+              <kbd className="jt-kbd">Alt+J</kbd> (Windows/Linux)
             </span>
-            <span>Close detail overlay or active modal</span>
-            <kbd className="jt-kbd">Esc</kbd>
-            <span>Save new job from toolbar popup</span>
-            <kbd className="jt-kbd">Enter</kbd>
           </div>
         </section>
 
@@ -1235,6 +1279,27 @@ const OptionsApp: React.FC = () => {
           </nav>
         </div>
 
+<div>
+
+        {/* Support Button */}
+        <div className="sidebar-support-wrap">
+          <button
+            type="button"
+            className="jt-btn jt-btn--slate jt-btn--full"
+            onClick={() => {
+              window.open(
+                "https://buymeacoffee.com/deityhub",
+                "_blank",
+                "noopener,noreferrer"
+              );
+            }}
+            aria-label="Buy me a coffee"
+          >
+            <span>☕</span>
+            <span>Buy me a coffee</span>
+          </button>
+        </div>
+
         {/* Bottom Pipeline Snapshot */}
         <div className="sidebar-footer">
           <div className="sidebar-section-label">Pipeline Snapshot</div>
@@ -1251,6 +1316,7 @@ const OptionsApp: React.FC = () => {
             </div>
           </div>
         </div>
+</div>
       </aside>
 
       {/* ====================================================================
@@ -1375,11 +1441,11 @@ const OptionsApp: React.FC = () => {
                     id="opt-add-currency"
                     className="jt-select"
                     value={newCurrency}
-                    onChange={(e) => setNewCurrency(e.target.value as "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD")}
+                    onChange={(e) => setNewCurrency(e.target.value as Currency)}
                   >
-                    {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map((cur) => (
+                    {SUPPORTED_CURRENCIES.map((cur) => (
                       <option key={cur} value={cur}>
-                        {cur}
+                        {CURRENCY_LABELS[cur]}
                       </option>
                     ))}
                   </select>
@@ -1426,10 +1492,6 @@ const OptionsApp: React.FC = () => {
                   Showing <strong>{filteredJobs.length}</strong>{" "}
                   {filteredJobs.length === 1 ? "role" : "roles"}
                 </span>
-                <span>
-                  <kbd className="jt-kbd"><ArrowUp size={12} /></kbd>{" "}
-                  <kbd className="jt-kbd"><ArrowDown size={12} /></kbd> navigate
-                </span>
               </div>
             </div>
           )}
@@ -1466,32 +1528,44 @@ const OptionsApp: React.FC = () => {
                     <thead>
                       <tr>
                         <th onClick={() => handleSort("company")}>
-                          Company{" "}
-                          {sortField === "company"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          <span className="sort-label">
+                            Company{" "}
+                            {sortField === "company"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                         <th onClick={() => handleSort("position")}>
-                          Role{" "}
-                          {sortField === "position"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          <span className="sort-label">
+                            Role{" "}
+                            {sortField === "position"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                         <th onClick={() => handleSort("status")}>
-                          Stage{" "}
-                          {sortField === "status" ? (sortAsc ? "↑" : "↓") : "↕"}
+                          <span className="sort-label">
+                            Stage{" "}
+                            {sortField === "status"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                         <th onClick={() => handleSort("appliedDate")}>
-                          Date Saved{" "}
-                          {sortField === "appliedDate"
-                            ? sortAsc
-                              ? "↑"
-                              : "↓"
-                            : "↕"}
+                          <span className="sort-label">
+                            Date Saved{" "}
+                            {sortField === "appliedDate"
+                              ? sortAsc
+                                ? <SortAscIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                                : <SortDescIcon size={12} strokeWidth={1.5} className="sort-icon-active" />
+                              : null}
+                          </span>
                         </th>
                       </tr>
                     </thead>
@@ -1663,7 +1737,7 @@ const OptionsApp: React.FC = () => {
           <div
             className={`job-detail-backdrop ${selectedJob ? "is-open" : ""}`}
             role="presentation"
-            onClick={() => setSelectedJobIdWithUrl(null)}
+            onClick={() => closeOverlay()}
           />
           <aside
             className="job-detail-panel"
@@ -1713,7 +1787,7 @@ const OptionsApp: React.FC = () => {
                   className="job-detail-close-btn"
                   title="Close detail overlay (Esc)"
                   aria-label="Close details overlay"
-                  onClick={() => setSelectedJobIdWithUrl(null)}
+                  onClick={() => closeOverlay()}
                 >
                   <XIcon size={16} strokeWidth={2} />
                 </button>
@@ -1778,16 +1852,10 @@ const OptionsApp: React.FC = () => {
                       className="jt-mono"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {isEditMode
-                        ? editForm.salaryRange
-                        : selectedJob.salaryRange}
-                      {isEditMode
-                        ? editForm.currency
-                          ? ` ${editForm.currency}`
-                          : ""
-                        : selectedJob.currency
-                        ? ` ${selectedJob.currency}`
-                        : ""}
+                      {formatSalary(
+                        isEditMode ? editForm.salaryRange : selectedJob.salaryRange,
+                        isEditMode ? editForm.currency : selectedJob.currency
+                      )}
                     </span>
                   )}
                 </div>
@@ -1879,30 +1947,19 @@ const OptionsApp: React.FC = () => {
                         <select
                           id="jt-edit-currency"
                           className="jt-select"
-                          value={editForm.currency || "USD"}
+                          value={editForm.currency || "other"}
                           onChange={(e) =>
                             handleEditFormChange(
                               "currency",
-                              e.target.value as
-                                | "USD"
-                                | "EUR"
-                                | "GBP"
-                                | "JPY"
-                                | "CAD"
-                                | "AUD"
-                                | "INR"
-                                | "SGD"
-                                | undefined
+                              e.target.value as Currency | undefined
                             )
                           }
                         >
-                          {["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "SGD"].map(
-                            (cur) => (
-                              <option key={cur} value={cur}>
-                                {cur}
-                              </option>
-                            ),
-                          )}
+                          {SUPPORTED_CURRENCIES.map((cur) => (
+                            <option key={cur} value={cur}>
+                              {CURRENCY_LABELS[cur]}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div className="jt-field">
@@ -3524,6 +3581,117 @@ const OptionsApp: React.FC = () => {
                   </div>
                 </>
               )}
+            </div>
+          </aside>
+        </>
+      )}
+
+      {/* Quick Search Dialog (Cmd/Ctrl+K) */}
+      {searchDialogOpen && (
+        <>
+          <div
+            className="search-dialog-backdrop is-open"
+            onClick={() => setSearchDialogOpen(false)}
+            role="presentation"
+          />
+          <aside className="search-dialog-panel" aria-label="Quick Search Results">
+            <div className="search-dialog-header">
+              <span className="search-dialog-title">Search everything…</span>
+              <button
+                type="button"
+                className="search-dialog-close"
+                title="Close search (Esc)"
+                aria-label="Close search dialog"
+                onClick={() => setSearchDialogOpen(false)}
+              >
+                Esc
+              </button>
+            </div>
+            <div className="search-dialog-input-wrap">
+              <input
+                ref={dialogSearchInputRef}
+                type="search"
+                className="search-dialog-input"
+                placeholder="Search company, role, notes…"
+                value={dialogSearchQuery}
+                onChange={(e) => {
+                  setDialogSearchQuery(e.target.value);
+                  setSelectedResultIndex(-1);
+                }}
+                autoFocus
+              />
+            </div>
+            <div
+              className="search-dialog-results"
+              ref={dialogResultsRef}
+            >
+              {dialogSearchQuery.trim() === "" ? (
+                <div className="search-dialog-empty">
+                  <div className="search-dialog-empty-title">Start typing</div>
+                  <div className="search-dialog-hint">
+                    Search company, role, notes, or snippets.
+                  </div>
+                </div>
+              ) : dialogSearchResults.length === 0 ? (
+                <div className="search-dialog-empty">
+                  <div className="search-dialog-empty-title">
+                    No matches found
+                  </div>
+                  <div className="search-dialog-hint">
+                    Try a different company, role, or keyword.
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <span className="search-dialog-section-label">
+                    Suggestions
+                  </span>
+                  {dialogSearchResults.map((job, idx) => (
+                    <div
+                      key={job.id}
+                      className={`search-dialog-result-item ${
+                        selectedResultIndex === idx
+                          ? "is-selected"
+                          : ""
+                      }`}
+                      data-selected={selectedResultIndex === idx}
+                      onClick={() => handleSelectSearchResult(job.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSelectSearchResult(job.id);
+                        }
+                      }}
+                    >
+                      <div className="search-dialog-result-avatar">
+                        {job.company.charAt(0)}
+                      </div>
+                      <div className="search-dialog-result-info">
+                        <div className="search-dialog-result-company">
+                          {job.company}
+                        </div>
+                        <div className="search-dialog-result-role">
+                          {job.position}
+                        </div>
+                      </div>
+                      <div className="search-dialog-result-meta">
+                        {STATUS_CONFIG[job.status]?.label || job.status}
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className="search-dialog-footer">
+              <div className="search-dialog-kbd">
+                <kbd>↑</kbd><kbd>↓</kbd> to navigate{" "}
+                <kbd>↵</kbd> to open
+              </div>
+              <div className="search-dialog-kbd">
+                <kbd>Esc</kbd> to close
+              </div>
             </div>
           </aside>
         </>

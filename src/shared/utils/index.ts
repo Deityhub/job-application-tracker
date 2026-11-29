@@ -74,6 +74,12 @@ export function formatDateTime(dateString?: string): string {
   }
 }
 
+/**
+ * Re-exported from @shared/currency for backward compatibility.
+ * Strips currency codes and symbols from free-text salary input.
+ */
+export { sanitizeSalaryRange } from "@shared/currency";
+
 export function formatRelativeDate(dateString?: string): string {
   if (!dateString) return "—";
   try {

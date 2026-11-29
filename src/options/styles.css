@@ -200,6 +200,20 @@ body,
   flex-shrink: 0;
 }
 
+/* Support Button (Buy Me a Coffee) */
+.sidebar-support-wrap {
+  padding-top: 12px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
+}
+
+.sidebar-support-wrap .jt-btn {
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
 .sidebar-stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -393,6 +407,22 @@ body,
 
 .jt-table th:hover {
   color: var(--text-primary);
+}
+
+.jt-table th .sort-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jt-table th svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.jt-table th svg.sort-icon-active {
+  color: var(--accent-primary);
 }
 
 .jt-table td {
@@ -725,6 +755,264 @@ body,
 }
 
 /* ==========================================================================
+   Search Dialog (Cmd/Ctrl+K quick switcher — macOS Finder inspired)
+   ========================================================================== */
+.search-dialog-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background-color: var(--bg-overlay);
+  z-index: var(--z-toast);
+  backdrop-filter: blur(8px);
+}
+
+.search-dialog-backdrop.is-open {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search-dialog-panel {
+    animation: searchDialogSlideIn var(--transition-base) ease;
+  }
+}
+
+@keyframes searchDialogSlideIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 12px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.search-dialog-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(600px, 92vw);
+  max-height: 80vh;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.search-dialog-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.search-dialog-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.search-dialog-close {
+  background: none;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  padding: 5px 9px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+
+.search-dialog-close:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.search-dialog-close:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.search-dialog-input-wrap {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.search-dialog-input {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: var(--text-base);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+
+.search-dialog-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-dialog-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.search-dialog-results {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.search-dialog-section {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.search-dialog-section-label {
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 12px 20px 8px 20px;
+  display: block;
+}
+
+.search-dialog-result-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 20px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color var(--transition-fast);
+}
+
+.search-dialog-result-item:last-child {
+  border-bottom: none;
+}
+
+.search-dialog-result-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.search-dialog-result-item:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+  background-color: var(--bg-hover);
+}
+
+.search-dialog-result-item.is-selected {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.search-dialog-result-item.is-selected .search-dialog-result-company {
+  color: var(--accent-primary);
+}
+
+.search-dialog-result-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  flex-shrink: 0;
+}
+
+.search-dialog-result-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-dialog-result-company {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.search-dialog-result-role {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-dialog-result-meta {
+  font-size: var(--text-2xs);
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  padding: 3px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.search-dialog-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.search-dialog-kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-dialog-kbd kbd {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
+}
+
+.search-dialog-kbd span {
+  color: var(--text-muted);
+}
+
+.search-dialog-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.search-dialog-empty-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+/* ==========================================================================
    Compact View Styles
    ========================================================================== */
 .options-shell.is-compact .jt-table td,
@@ -842,6 +1130,20 @@ body,
 .job-detail-panel-body .jt-select,
 .job-detail-panel-body .jt-input {
   width: 100%;
+}
+
+.jt-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jt-field-row-label {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
 }
 
 /* Confirm bar styling */

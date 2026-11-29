@@ -355,6 +355,15 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
+/* ==========================================================================
+   Keyboard Shortcut: Open Popup (Alt+J)
+   ========================================================================== */
+chrome.commands.onCommand.addListener((command) => {
+  if (command === "open-popup") {
+    void chrome.action.openPopup();
+  }
+});
+
 /** Alarm fires exactly when a reminder is due. Alarm name is "reminder-{id}". */
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (!alarm.name.startsWith(ALARM_REMINDER_PREFIX)) return;

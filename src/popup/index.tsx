@@ -24,6 +24,12 @@ import { formatDate, formatDateTime } from "@shared/utils";
 import { DatePicker, DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { Sun, Moon, X as XIcon } from "@shared/icons";
+import {
+  Currency,
+  SUPPORTED_CURRENCIES,
+  CURRENCY_LABELS,
+  prepareSalaryForStorage,
+} from "@shared/currency";
 import BrandIcon from "@/shared/icons/BrandIcon";
 
 /* ==========================================================================
@@ -189,9 +195,7 @@ const PopupApp: React.FC = () => {
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [salary, setSalary] = useState("");
-  const [currency, setCurrency] = useState<
-    "USD" | "EUR" | "GBP" | "JPY" | "CAD" | "AUD" | "INR" | "SGD"
-  >("USD");
+  const [currency, setCurrency] = useState<Currency>("USD");
   const [location, setLocation] = useState("");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
@@ -407,8 +411,7 @@ const PopupApp: React.FC = () => {
       location: location.trim() || undefined,
       url: url.trim(),
       source: source === "manual" ? undefined : source,
-      salaryRange: salary.trim() || undefined,
-      currency: currency || undefined,
+      ...prepareSalaryForStorage({ salary: salary.trim(), currency }),
       status: status,
       appliedDate: now,
       updatedDate: now,
@@ -469,7 +472,10 @@ const PopupApp: React.FC = () => {
             followUpDate: followUpTimestamp,
             tags: dupTags,
             source: dupSource,
-            salaryRange: dupSalary.trim() || undefined,
+            ...prepareSalaryForStorage({
+              salary: dupSalary.trim(),
+              currency: existingJob?.currency,
+            }),
             updatedDate: now,
           }
         : j
@@ -593,6 +599,7 @@ const PopupApp: React.FC = () => {
       ? `${baseUrl}?jobId=${encodeURIComponent(jobId)}`
       : baseUrl;
     chrome.tabs.create({ url: targetUrl });
+    window.close();
   };
 
   const togglePopupTheme = async () => {
@@ -1026,31 +1033,12 @@ const PopupApp: React.FC = () => {
                       className="jt-select"
                       value={currency}
                       onChange={(e) =>
-                        setCurrency(
-                          e.target.value as
-                            | "USD"
-                            | "EUR"
-                            | "GBP"
-                            | "JPY"
-                            | "CAD"
-                            | "AUD"
-                            | "INR"
-                            | "SGD"
-                        )
+                        setCurrency(e.target.value as Currency)
                       }
                     >
-                      {[
-                        "USD",
-                        "EUR",
-                        "GBP",
-                        "JPY",
-                        "CAD",
-                        "AUD",
-                        "INR",
-                        "SGD",
-                      ].map((cur) => (
+                      {SUPPORTED_CURRENCIES.map((cur) => (
                         <option key={cur} value={cur}>
-                          {cur}
+                          {CURRENCY_LABELS[cur]}
                         </option>
                       ))}
                     </select>
@@ -1216,7 +1204,6 @@ const PopupApp: React.FC = () => {
                 <div className="jt-field">
                   <label className="jt-label" htmlFor="jt-cap-notes">
                     <span>Notes</span>
-                    <span className="jt-label-hint">Press Enter to save</span>
                   </label>
                   <textarea
                     id="jt-cap-notes"
@@ -1225,12 +1212,6 @@ const PopupApp: React.FC = () => {
                     placeholder="Remote policy, stack match, referral..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        formRef.current?.requestSubmit();
-                      }
-                    }}
                   />
                 </div>
 
@@ -1393,70 +1374,7 @@ const PopupApp: React.FC = () => {
                     </button>
                   </div>
                 ))
-            : reminders.slice(0, 5).map((item) => (
-                <div
-                  key={item.id}
-                  className={`jt-reminder-item ${item.dismissed ? "is-dismissed" : ""}`}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    padding: "6px 8px",
-                    borderRadius: "var(--radius-md)",
-                    backgroundColor: item.dismissed
-                      ? "var(--bg-subtle)"
-                      : "var(--bg-surface)",
-                    border: "1px solid var(--border-subtle)",
-                    marginBottom: "4px",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.dismissed}
-                    onChange={() => handleToggleReminder(item.id)}
-                    style={{ marginTop: "2px" }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      className="jt-mono"
-                      style={{
-                        fontSize: "var(--text-xs)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {item.type === "interview" ? "Interview" : "Follow-up"} •{" "}
-                      {formatDateTime(item.date)}
-                    </div>
-                    <div
-                      className="jt-truncate"
-                      style={{
-                        textDecoration: item.dismissed
-                          ? "line-through"
-                          : "none",
-                        color: item.dismissed
-                          ? "var(--text-muted)"
-                          : "var(--text-primary)",
-                      }}
-                    >
-                      {item.message}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteReminder(item.id)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--color-danger-fg)",
-                      padding: 0,
-                      fontSize: "12px",
-                    }}
-                  >
-                    <XIcon size={14} strokeWidth={2} />
-                  </button>
-                </div>
-              ))}
+            : null}
 
           <form className="popup-reminder-add" onSubmit={handleAddReminder}>
             <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
@@ -1468,7 +1386,7 @@ const PopupApp: React.FC = () => {
                 onChange={(e) => setNewReminderText(e.target.value)}
                 style={{ flex: 1 }}
               />
-              <div style={{ maxWidth: "260px", flexShrink: 0 }}>
+              <div style={{ maxWidth: "202px", flexShrink: 0 }}>
                 <DateTimePicker
                   value={newReminderDate}
                   onChange={(v) => setNewReminderDate(v ?? "")}
