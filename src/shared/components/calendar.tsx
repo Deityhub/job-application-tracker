@@ -145,12 +145,6 @@ export function Calendar({
               aria-current={today ? "date" : undefined}
               disabled={disabled}
               onClick={() => handleDayClick(day)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleDayClick(day);
-                }
-              }}
             >
               <span className="jt-calendar-day-number">{day.getDate()}</span>
             </button>

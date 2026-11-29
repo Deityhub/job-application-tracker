@@ -85,14 +85,9 @@ export function DatePicker({
     setDisplayDate(parsed ?? new Date());
   }, [value]);
 
-  // Close on Escape, outside click
+  // Close on outside click
   useEffect(() => {
     if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
-      }
-    }
     function onClickOutside(e: MouseEvent) {
       const target = e.target as Node;
       // With the popover portaled to document.body, a click can land outside
@@ -105,10 +100,8 @@ export function DatePicker({
         setOpen(false);
       }
     }
-    document.addEventListener("keydown", onKeyDown);
     document.addEventListener("mousedown", onClickOutside);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("mousedown", onClickOutside);
     };
   }, [open]);
