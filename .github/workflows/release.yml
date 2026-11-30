@@ -40,15 +40,30 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing version $VERSION"
 
+      - name: Check if version already released
+        id: check_version
+        run: |
+          VERSION=${{ steps.version.outputs.version }}
+          # Check if tag already exists on remote
+          if git ls-remote --tags origin | grep -q "refs/tags/v${VERSION}$"; then
+            echo "Version v${VERSION} is already released. Skipping release steps."
+            echo "already_released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_released=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build production bundles
+        if: steps.check_version.outputs.already_released != 'true'
         run: |
           npm run build
           npm run build:firefox
 
       - name: Generate reviewable source package
+        if: steps.check_version.outputs.already_released != 'true'
         run: ./store/source.sh
 
       - name: Create zip assets
+        if: steps.check_version.outputs.already_released != 'true'
         id: zips
         run: |
           VERSION=${{ steps.version.outputs.version }}
@@ -60,6 +75,7 @@ jobs:
           ls -la *.zip store/source.zip
 
       - name: Tag the release
+        if: steps.check_version.outputs.already_released != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -68,6 +84,7 @@ jobs:
           echo "Tagged v${{ steps.version.outputs.version }}"
 
       - name: Create GitHub release
+        if: steps.check_version.outputs.already_released != 'true'
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GH_TOKEN }}
