@@ -30,7 +30,12 @@ export default defineConfig({
       output: {
         entryFileNames: '[name].js',
         chunkFileNames: 'chunks/[name]-[hash].js',
-        assetFileNames: 'assets/[name]-[hash].[ext]',
+        assetFileNames: (assetInfo) => {
+          if (assetInfo.name?.includes('icon')) {
+            return 'assets/icons/[name].[ext]';
+          }
+          return 'assets/[name]-[hash].[ext]';
+        },
       },
     },
   },

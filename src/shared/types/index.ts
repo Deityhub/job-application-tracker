@@ -76,8 +76,8 @@ export interface JobApplication {
   currency?: string; // per-job currency override (e.g. "EUR", "GBP")
   contactPerson?: string;
   contactEmail?: string;
-  followUpDate?: string; // ISO date string for reminders
-  interviewDate?: string; // ISO date/datetime string for primary/next interview
+  followUpDate?: string; // ISO datetime string (YYYY-MM-DDTHH:mm) for follow-up reminders
+  interviewDate?: string; // ISO datetime string (YYYY-MM-DDTHH:mm) for primary/next interview
   interviews?: InterviewEvent[];
   timeline?: TimelineEvent[]; // activity log entries (label/date style)
   documents?: JobDocument[];
@@ -144,9 +144,10 @@ export interface Reminder {
   id: string;
   jobId?: string; // optional: reminders may not be tied to a specific job
   type: "followup" | "interview" | "custom";
-  date: string; // ISO date string
+  date: string; // ISO datetime string (YYYY-MM-DDTHH:mm)
   message: string;
   dismissed: boolean;
+  snoozedUntil?: string; // ISO datetime when a snoozed reminder should re-fire
 }
 
 export interface Settings {

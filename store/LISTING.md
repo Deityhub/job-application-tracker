@@ -30,6 +30,10 @@ SAVE JOBS IN SECONDS
 • Job Application Tracker extracts the company, role, salary, location, and source automatically when available and you fill in the rest if you prefer.
 • A floating pill appears on job pages so you can save without leaving the tab. This is only for supported popular platforms.
 
+KEYBOARD SHORTCUTS
+• Alt+J (Mac: ⌥J / Windows & Linux: Alt+J) — Open the extension popup from any page.
+• Cmd+K (Mac) / Ctrl+K (Windows & Linux) — Focus the search bar in the dashboard to instantly find applications by company, role, or notes.
+
 VISUAL KANBAN BOARD OR TABLE LISTING
 • Every saved application lands on a Kanban board: Wishlist → Applied → Screening → Interviewing → Offer → Rejected → Withdrawn → Ghosted.
 • Drag applications between stages (or use the popup) to keep your pipeline up to date.
