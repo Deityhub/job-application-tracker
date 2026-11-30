@@ -71,7 +71,11 @@ npm run build:firefox
 
 ## Updating the Package in Stores
 
-When you merge to `main`, the CI/CD pipeline (`release.yml`) automatically builds, bumps the patch version, creates a git tag, and attaches Chrome + Firefox ZIPs as GitHub Release assets.
+The release process uses two GitHub Actions workflows:
+
+- `prepare-release.yml` — targets the `dev` branch and bumps the version (creates a version-bump PR to review/merge).
+- `release.yml` — triggers on push to `main`, builds both extensions, creates a git tag, and attaches the Chrome + Firefox ZIPs as GitHub Release assets.
+
 
 To manually create and upload store packages:
 
