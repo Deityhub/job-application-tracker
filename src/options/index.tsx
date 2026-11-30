@@ -24,8 +24,9 @@ import {
   type JobDocument,
   type DocumentType,
   type Settings,
+  type Reminder,
 } from "@shared/types";
-import { DEFAULT_SETTINGS, settingsStorage } from "@shared/storage";
+import { DEFAULT_SETTINGS, settingsStorage, reminderStorage } from "@shared/storage";
 import { DatePicker, DateTimePicker } from "@shared/components";
 import {
   Currency,
@@ -35,7 +36,13 @@ import {
   formatSalary,
 } from "@shared/currency";
 import "./styles.css";
-import { formatDate, formatDateTime } from "@shared/utils";
+import {
+  formatDate,
+  formatDateTime,
+  generateId,
+  isOverdue,
+  isDueSoon,
+} from "@shared/utils";
 import {
   Layout,
   Calendar,
@@ -49,6 +56,10 @@ import {
   Search,
   ArrowUp as SortAscIcon,
   ArrowDown as SortDescIcon,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle,
 } from "@shared/icons";
 import BrandIcon from "@/shared/icons/BrandIcon";
 
@@ -86,7 +97,7 @@ applyStoredTheme();
 /* ==========================================================================
    Type Aliases & Constants (UI-specific, not data shape)
    ========================================================================== */
-type SidebarSection = "all" | "interviews" | "snippets" | "settings";
+type SidebarSection = "all" | "interviews" | "snippets" | "reminders" | "settings";
 type LayoutMode = "table" | "board";
 type SortField = "company" | "position" | "status" | "appliedDate";
 
@@ -128,6 +139,13 @@ const OptionsApp: React.FC = () => {
   // Settings state
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsPending, setSettingsPending] = useState<Partial<Settings>>({});
+
+  // Reminders state
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [reminderDraft, setReminderDraft] = useState<Partial<Reminder>>({});
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [isAddReminderOpen, setIsAddReminderOpen] = useState<boolean>(false);
 
   // Navigation, Layout, Filtering & Sorting
   const [activeNav, setActiveNav] = useState<SidebarSection>("all");
@@ -245,6 +263,10 @@ const OptionsApp: React.FC = () => {
         setSettings(storedSettings);
         setSettingsPending({});
 
+        // Load reminders
+        const rawReminders = await reminderStorage.getAll();
+        setReminders(rawReminders);
+
         const storedTheme = (all.theme || all.jt_theme) as
           | ThemeMode
           | undefined;
@@ -300,6 +322,9 @@ const OptionsApp: React.FC = () => {
         setTheme(changes.jt_theme.newValue as ThemeMode);
         sessionStorage.setItem("jt-theme", changes.jt_theme.newValue as string);
       }
+      if (changes.reminders?.newValue) {
+        setReminders(changes.reminders.newValue as Reminder[]);
+      }
     };
 
     chrome.storage.onChanged.addListener(handleStorageChange);
@@ -313,6 +338,15 @@ const OptionsApp: React.FC = () => {
   const persistJobs = useCallback(async (nextJobs: JobApplication[]) => {
     setJobs(nextJobs);
     await chrome.storage.local.set({ jobApplications: nextJobs });
+  }, []);
+
+  const persistReminders = useCallback(async (nextReminders: Reminder[]) => {
+    setReminders(nextReminders);
+    // reminderStorage.save reads + writes the full list per call, so persist
+    // each reminder sequentially to keep the canonical storage in sync.
+    for (const reminder of nextReminders) {
+      await reminderStorage.save(reminder);
+    }
   }, []);
 
   // Selected job object for the detail overlay
@@ -583,6 +617,106 @@ const OptionsApp: React.FC = () => {
     );
     await persistJobs(updated);
     if (!silent) showToast("Details & notes saved");
+  };
+
+  // ==========================================================================
+  // Reminders Handlers
+  // ==========================================================================
+  const handleToggleReminderGroup = (companyKey: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(companyKey)) next.delete(companyKey);
+      else next.add(companyKey);
+      return next;
+    });
+  };
+
+  const handleCreateReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const jobId = reminderDraft.jobId?.trim() || undefined;
+    const message = reminderDraft.message?.trim();
+    const date = reminderDraft.date;
+    const type = reminderDraft.type;
+    if (!message || !date || !type) return;
+
+    const next: Reminder = {
+      id: generateId(),
+      jobId,
+      type,
+      date,
+      message,
+      dismissed: false,
+    };
+    const updated = [...reminders, next];
+    await persistReminders(updated);
+    setReminderDraft({});
+    setIsAddReminderOpen(false);
+    setExpandedGroups(new Set());
+    showToast("Reminder created");
+  };
+
+  const handleEditReminder = (reminder: Reminder) => {
+    setEditingReminderId(reminder.id);
+    setReminderDraft({
+      jobId: reminder.jobId ?? "",
+      message: reminder.message,
+      date: reminder.date,
+      type: reminder.type,
+    });
+  };
+
+  const handleSaveEditReminder = async () => {
+    if (!editingReminderId) return;
+    const message = reminderDraft.message?.trim();
+    const date = reminderDraft.date;
+    const type = reminderDraft.type;
+    if (!message || !date || !type) return;
+
+    const updated = reminders.map((r) =>
+      r.id === editingReminderId
+        ? {
+            ...r,
+            jobId: reminderDraft.jobId?.trim() || undefined,
+            message,
+            date,
+            type,
+          }
+        : r
+    );
+    await persistReminders(updated);
+    setEditingReminderId(null);
+    setReminderDraft({});
+    showToast("Reminder updated");
+  };
+
+  const handleCancelEditReminder = () => {
+    setEditingReminderId(null);
+    setReminderDraft({});
+  };
+
+  const handleDeleteReminder = async (reminderId: string) => {
+    const target = reminders.find((r) => r.id === reminderId);
+    await reminderStorage.delete(reminderId);
+    setReminders(reminders.filter((r) => r.id !== reminderId));
+    if (editingReminderId === reminderId) {
+      setEditingReminderId(null);
+      setReminderDraft({});
+    }
+    showToast(`Deleted reminder for ${target?.message || "role"}`);
+  };
+
+  const handleToggleDismiss = async (reminderId: string) => {
+    const reminder = reminders.find((r) => r.id === reminderId);
+    if (!reminder) return;
+    const next = reminders.map((r) =>
+      r.id === reminderId ? { ...r, dismissed: !r.dismissed } : r
+    );
+    await persistReminders(next);
+    if (reminder.dismissed) {
+      showToast("Reminder reopened");
+    } else {
+      showToast("Reminder resolved");
+    }
   };
 
   // ==========================================================================
@@ -909,6 +1043,38 @@ const OptionsApp: React.FC = () => {
     [jobs]
   );
 
+  const pendingReminderCount = useMemo(
+    () => reminders.filter((r) => !r.dismissed).length,
+    [reminders]
+  );
+
+  // Group reminders by the company of the job they're attached to.
+  // Reminders without a job (custom/general) fall under "General".
+  const remindersByCompany = useMemo(() => {
+    const groups = new Map<string, Reminder[]>();
+    for (const reminder of reminders) {
+      const company =
+        reminder.jobId &&
+        jobs.find((j) => j.id === reminder.jobId)?.company
+          ? jobs.find((j) => j.id === reminder.jobId)!.company
+          : "General";
+      if (!groups.has(company)) groups.set(company, []);
+      groups.get(company)!.push(reminder);
+    }
+    // Sort each group by date (soonest first)
+    for (const [, list] of groups) {
+      list.sort(
+        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+      );
+    }
+    // Sort groups: General last, others alphabetically
+    return [...groups.entries()].sort((a, b) => {
+      if (a[0] === "General") return 1;
+      if (b[0] === "General") return -1;
+      return a[0].localeCompare(b[0]);
+    });
+  }, [reminders, jobs]);
+
   const sectionTitles: Record<
     SidebarSection,
     { title: string; subtitle: string }
@@ -924,6 +1090,10 @@ const OptionsApp: React.FC = () => {
     snippets: {
       title: "Saved Snippets",
       subtitle: "Highlighted requirements and quotes clipped from job postings",
+    },
+    reminders: {
+      title: "Reminders",
+      subtitle: "Follow-ups, interviews, and custom alerts grouped by company",
     },
     settings: {
       title: "Settings & Theme",
@@ -1266,6 +1436,20 @@ const OptionsApp: React.FC = () => {
 
             <button
               type="button"
+              className={`sidebar-nav-item ${activeNav === "reminders" ? "is-active" : ""}`}
+              onClick={() => setActiveNav("reminders")}
+            >
+              <span className="sidebar-nav-label">
+                <span className="sidebar-nav-icon">
+                  <Clock size={18} strokeWidth={2} />
+                </span>
+                <span>Reminders</span>
+              </span>
+              <span className="sidebar-nav-count">{pendingReminderCount}</span>
+            </button>
+
+            <button
+              type="button"
               className={`sidebar-nav-item ${activeNav === "settings" ? "is-active" : ""}`}
               onClick={() => setActiveNav("settings")}
             >
@@ -1383,6 +1567,27 @@ const OptionsApp: React.FC = () => {
                   onClick={() => setIsAddOpen((prev) => !prev)}
                 >
                   {isAddOpen ? "Close" : "+ Add Role"}
+                </button>
+              </>
+            )}
+
+            {activeNav === "reminders" && (
+              <>
+                <button
+                  type="button"
+                  className="jt-btn jt-btn--primary jt-btn--sm"
+                  onClick={() => setIsAddReminderOpen((prev) => !prev)}
+                >
+                  {isAddReminderOpen ? "Close" : "+ New Reminder"}
+                </button>
+                <button
+                  type="button"
+                  className="jt-btn jt-btn--ghost jt-btn--sm"
+                  onClick={() => setExpandedGroups(new Set())}
+                >
+                  {expandedGroups.size === remindersByCompany.length
+                    ? "Collapse All"
+                    : "Expand All"}
                 </button>
               </>
             )}
@@ -1720,6 +1925,370 @@ const OptionsApp: React.FC = () => {
                     </blockquote>
                   </article>
                 ))
+              )}
+            </div>
+          )}
+
+          {/* VIEW 4: Reminders */}
+          {activeNav === "reminders" && (
+            <div className="options-reminders-list">
+              {reminders.length === 0 ? (
+                <div className="jt-empty-state">
+                  <div className="jt-empty-title">No reminders yet</div>
+                  <div className="jt-empty-desc">
+                    Create follow-up, interview, or custom reminders and group
+                    them by company. Resolve or delete them anytime.
+                  </div>
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--primary jt-btn--sm"
+                    onClick={() => setIsAddReminderOpen(true)}
+                  >
+                    Create Reminder
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Add / Edit Reminder Form */}
+                  {isAddReminderOpen || editingReminderId !== null ? (
+                    <form
+                      className="options-add-drawer jt-reminder-form"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (editingReminderId) {
+                          handleSaveEditReminder();
+                        } else {
+                          handleCreateReminder(e);
+                        }
+                      }}
+                    >                      <div className="jt-field">
+                        <label className="jt-label" htmlFor="jt-reminder-job">
+                          Linked Job
+                        </label>
+                        <select
+                          id="jt-reminder-job"
+                          className="jt-select"
+                          value={
+                            (editingReminderId
+                              ? reminders.find((r) => r.id === editingReminderId)
+                              ?.jobId
+                              : reminderDraft.jobId) ?? ""
+                          }
+                          onChange={(e) =>
+                            setReminderDraft((prev) => ({
+                              ...prev,
+                              jobId: e.target.value || undefined,
+                            }))
+                          }
+                        >
+                          <option value="">General (no linked job)</option>
+                          {jobs
+                            .slice()
+                            .sort((a, b) =>
+                              a.company.localeCompare(b.company)
+                            )
+                            .map((job) => (
+                              <option key={job.id} value={job.id}>
+                                {job.company} — {job.position}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                      <div className="jt-field">
+                        <label className="jt-label" htmlFor="jt-reminder-type">
+                          Type
+                        </label>
+                        <select
+                          id="jt-reminder-type"
+                          className="jt-select"
+                          value={
+                            (editingReminderId
+                              ? reminders.find((r) => r.id === editingReminderId)
+                              ?.type
+                              : reminderDraft.type) || "followup"
+                          }
+                          onChange={(e) =>
+                            setReminderDraft((prev) => ({
+                              ...prev,
+                              type: e.target.value as Reminder["type"],
+                            }))
+                          }
+                        >
+                          <option value="followup">Follow-up</option>
+                          <option value="interview">Interview</option>
+                          <option value="custom">Custom</option>
+                        </select>
+                      </div>
+                      <div className="jt-field">
+                        <label className="jt-label" htmlFor="jt-reminder-message">
+                          Message
+                        </label>
+                        <input
+                          id="jt-reminder-message"
+                          className="jt-input"
+                          placeholder="e.g. Follow up after screening call"
+                          value={
+                            (editingReminderId
+                              ? reminders.find((r) => r.id === editingReminderId)
+                              ?.message
+                              : reminderDraft.message) || ""
+                          }
+                          onChange={(e) =>
+                            setReminderDraft((prev) => ({
+                              ...prev,
+                              message: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="jt-field">
+                        <label className="jt-label" htmlFor="jt-reminder-date">
+                          Date
+                        </label>
+                        <DatePicker
+                          id="jt-reminder-date"
+                          value={
+                            (editingReminderId
+                              ? reminders.find((r) => r.id === editingReminderId)
+                              ?.date
+                              : reminderDraft.date) || undefined
+                          }
+                          onChange={(value) =>
+                            setReminderDraft((prev) => ({
+                              ...prev,
+                              date: value,
+                            }))
+                          }
+                          placeholder="Select a date"
+                        />
+                      </div>
+                      <div style={{ display: "flex", gap: "8px", marginTop: 8 }}>
+                        <button
+                          type="submit"
+                          className="jt-btn jt-btn--primary"
+                        >
+                          {editingReminderId ? "Save Changes" : "Create Reminder"}
+                        </button>
+                        <button
+                          type="button"
+                          className="jt-btn jt-btn--ghost"
+                          onClick={
+                            editingReminderId
+                              ? handleCancelEditReminder
+                              : () => setIsAddReminderOpen(false)
+                          }
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+
+                  <div className="jt-reminder-groups">
+                    {remindersByCompany.map(([company, group]) => {
+                      const isExpanded = expandedGroups.has(company);
+                      const pendingCount = group.filter((r) => !r.dismissed)
+                        .length;
+                      return (
+                        <section
+                          key={company}
+                          className="jt-reminder-group"
+                        >
+                          <div
+                            className="jt-reminder-group-header"
+                            onClick={() => handleToggleReminderGroup(company)}
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={isExpanded}
+                            aria-label={`${company} reminders (${pendingCount} pending)`}
+                          >
+                            <div className="jt-reminder-group-title">
+                              {isExpanded ? (
+                                <ChevronUp size={16} strokeWidth={2} />
+                              ) : (
+                                <ChevronDown size={16} strokeWidth={2} />
+                              )}
+                              <span>{company}</span>
+                            </div>
+                            <div className="jt-reminder-group-meta">
+                              <span className="jt-reminder-count">
+                                {group.length} reminder{group.length === 1 ? "" : "s"}
+                              </span>
+                              {pendingCount > 0 && (
+                                <span className="jt-reminder-count jt-reminder-count--pending">
+                                  {pendingCount} pending
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="jt-reminder-group-body">
+                              {group.map((reminder) => {
+                                const job = reminder.jobId
+                                  ? jobs.find((j) => j.id === reminder.jobId)
+                                  : undefined;
+                                const isEditing =
+                                  editingReminderId === reminder.id;
+                                const isOverdueReminder = isOverdue(
+                                  reminder.date
+                                );
+                                const isDueSoonReminder = isDueSoon(
+                                  reminder.date
+                                );
+                                return (
+                                  <article
+                                    key={reminder.id}
+                                    className={`jt-reminder-item ${
+                                      reminder.dismissed ? "is-resolved" : ""
+                                    } ${isEditing ? "is-editing" : ""}`}
+                                  >
+                                    {isEditing ? (
+                                      <div className="jt-reminder-edit">
+                                        <div className="jt-field">
+                                          <label className="jt-label">
+                                            Message
+                                          </label>
+                                          <input
+                                            className="jt-input"
+                                            value={reminderDraft.message || ""}
+                                            onChange={(e) =>
+                                              setReminderDraft((prev) => ({
+                                                ...prev,
+                                                message: e.target.value,
+                                              }))
+                                            }
+                                          />
+                                        </div>
+                                        <div className="jt-field">
+                                          <label className="jt-label">
+                                            Date
+                                          </label>
+                                          <DatePicker
+                                            value={reminderDraft.date || undefined}
+                                            onChange={(value) =>
+                                              setReminderDraft((prev) => ({
+                                                ...prev,
+                                                date: value,
+                                              }))
+                                            }
+                                          />
+                                        </div>
+                                        <div className="jt-reminder-edit-actions">
+                                          <button
+                                            type="button"
+                                            className="jt-btn jt-btn--primary jt-btn--sm"
+                                            onClick={handleSaveEditReminder}
+                                          >
+                                            Save
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="jt-btn jt-btn--ghost jt-btn--sm"
+                                            onClick={handleCancelEditReminder}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div className="jt-reminder-content">
+                                          <div className="jt-reminder-message">
+                                            {reminder.message}
+                                          </div>
+                                          <div className="jt-reminder-meta">
+                                            <span className="jt-reminder-type">
+                                              {reminder.type.charAt(0).toUpperCase() +
+                                                reminder.type.slice(1)}
+                                            </span>
+                                            <span className="jt-reminder-date">
+                                              {formatDateTime(reminder.date)}
+                                            </span>
+                                            {job && (
+                                              <span className="jt-reminder-job">
+                                                {job.position}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="jt-reminder-status">
+                                            {reminder.dismissed ? (
+                                              <span
+                                                className="jt-reminder-badge jt-reminder-badge--resolved"
+                                              >
+                                                <CheckCircle size={12} strokeWidth={2} />
+                                                Resolved
+                                              </span>
+                                            ) : (
+                                              <>
+                                                {isOverdueReminder ? (
+                                                  <span
+                                                    className="jt-reminder-badge jt-reminder-badge--overdue"
+                                                  >
+                                                    Overdue
+                                                  </span>
+                                                ) : isDueSoonReminder ? (
+                                                  <span
+                                                    className="jt-reminder-badge jt-reminder-badge--due"
+                                                  >
+                                                    Due soon
+                                                  </span>
+                                                ) : (
+                                                  <span
+                                                    className="jt-reminder-badge jt-reminder-badge--upcoming"
+                                                  >
+                                                    Upcoming
+                                                  </span>
+                                                )}
+                                              </>
+                                            )}
+                                          </div>
+                                        </div>
+                                        <div className="jt-reminder-actions">
+                                          <button
+                                            type="button"
+                                            className={`jt-btn jt-btn--ghost jt-btn--sm ${
+                                              reminder.dismissed
+                                                ? "jt-btn--primary"
+                                                : "jt-btn--danger"
+                                            }`}
+                                            onClick={() =>
+                                              handleToggleDismiss(reminder.id)
+                                            }
+                                          >
+                                            {reminder.dismissed
+                                              ? "Reopen"
+                                              : "Resolve"}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="jt-btn jt-btn--ghost jt-btn--sm"
+                                            onClick={() => handleEditReminder(reminder)}
+                                          >
+                                            <EditIcon size={14} strokeWidth={2} />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="jt-btn jt-btn--ghost jt-btn--sm"
+                                            onClick={() =>
+                                              handleDeleteReminder(reminder.id)
+                                            }
+                                          >
+                                            <TrashIcon size={14} strokeWidth={2} />
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </article>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
           )}
