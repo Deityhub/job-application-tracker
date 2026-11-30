@@ -40,8 +40,8 @@ import {
   formatDate,
   formatDateTime,
   generateId,
-  isOverdue,
-  isDueSoon,
+  isOverdue as isOverdueUtil,
+  isDueSoon as isDueSoonUtil,
 } from "@shared/utils";
 import {
   Layout,
@@ -349,6 +349,90 @@ const OptionsApp: React.FC = () => {
     }
   }, []);
 
+  /* ========================================================================
+     Alarm Scheduling Helpers (foreground — calls chrome.alarms directly so
+     notifications fire reliably without relying solely on the background
+     storage.onChanged listener).
+     ======================================================================== */
+  const scheduleReminderAlarmFromForeground = useCallback(
+    async (reminder: Reminder): Promise<void> => {
+      if (reminder.dismissed) {
+        try {
+          await chrome.alarms.clear(`reminder-${reminder.id}`);
+        } catch (err) {
+          console.error("[JobTracker] Failed to clear reminder alarm:", err);
+        }
+        return;
+      }
+      const due = new Date(reminder.date).getTime();
+      const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+      try {
+        await chrome.alarms.create(`reminder-${reminder.id}`, {
+          delayInMinutes: mins <= 0 ? 0 : mins,
+        });
+      } catch (err) {
+        console.error(
+          "[JobTracker] Failed to schedule reminder alarm:",
+          err,
+        );
+      }
+    },
+    []
+  );
+
+  const cancelReminderAlarmFromForeground = useCallback(
+    async (reminderId: string): Promise<void> => {
+      try {
+        await chrome.alarms.clear(`reminder-${reminderId}`);
+      } catch (err) {
+        console.error("[JobTracker] Failed to clear reminder alarm:", err);
+      }
+    },
+    []
+  );
+
+  const scheduleJobAlarmFromForeground = useCallback(
+    async (job: JobApplication): Promise<void> => {
+      // Follow-up alarm
+      if (job.followUpDate) {
+        const due = new Date(job.followUpDate).getTime();
+        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+        try {
+          await chrome.alarms.create(`followup-${job.id}`, {
+            delayInMinutes: mins <= 0 ? 0 : mins,
+          });
+        } catch (err) {
+          console.error("[JobTracker] Failed to schedule followup alarm:", err);
+        }
+      } else {
+        try {
+          await chrome.alarms.clear(`followup-${job.id}`);
+        } catch (err) {
+          console.error("[JobTracker] Failed to clear followup alarm:", err);
+        }
+      }
+      // Interview alarm
+      if (job.interviewDate) {
+        const due = new Date(job.interviewDate).getTime();
+        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+        try {
+          await chrome.alarms.create(`interview-${job.id}`, {
+            delayInMinutes: mins <= 0 ? 0 : mins,
+          });
+        } catch (err) {
+          console.error("[JobTracker] Failed to schedule interview alarm:", err);
+        }
+      } else {
+        try {
+          await chrome.alarms.clear(`interview-${job.id}`);
+        } catch (err) {
+          console.error("[JobTracker] Failed to clear interview alarm:", err);
+        }
+      }
+    },
+    []
+  );
+
   // Selected job object for the detail overlay
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) || null,
@@ -631,6 +715,32 @@ const OptionsApp: React.FC = () => {
     });
   };
 
+  const handleTestNotification = async () => {
+    const testId = `test-${Date.now()}`;
+    try {
+      const iconUrl = chrome.runtime.getURL("assets/icons/icon48.png");
+      const isFirefox = navigator.userAgent.toLowerCase().includes("firefox");
+      await chrome.notifications.create(testId, {
+        type: "basic",
+        iconUrl,
+        title: "Job Tracker — Test Notification",
+        message: "If you see this, notifications are working!",
+        priority: 2,
+        ...(!isFirefox && {
+          buttons: [{ title: "Dismiss" }],
+        }),
+      });
+    } catch (err) {
+      const lastError = chrome.runtime.lastError;
+      console.error(
+        `[JobTracker] Failed to create test notification:`,
+        err,
+        "| lastError:",
+        lastError,
+      );
+    }
+  };
+
   const handleCreateReminder = async (e: React.FormEvent) => {
     e.preventDefault();
     const jobId = reminderDraft.jobId?.trim() || undefined;
@@ -649,6 +759,7 @@ const OptionsApp: React.FC = () => {
     };
     const updated = [...reminders, next];
     await persistReminders(updated);
+    scheduleReminderAlarmFromForeground(next);
     setReminderDraft({});
     setIsAddReminderOpen(false);
     setExpandedGroups(new Set());
@@ -684,6 +795,10 @@ const OptionsApp: React.FC = () => {
         : r
     );
     await persistReminders(updated);
+    const updatedReminder = reminders.find((r) => r.id === editingReminderId);
+    if (updatedReminder) {
+      scheduleReminderAlarmFromForeground(updatedReminder);
+    }
     setEditingReminderId(null);
     setReminderDraft({});
     showToast("Reminder updated");
@@ -697,6 +812,7 @@ const OptionsApp: React.FC = () => {
   const handleDeleteReminder = async (reminderId: string) => {
     const target = reminders.find((r) => r.id === reminderId);
     await reminderStorage.delete(reminderId);
+    cancelReminderAlarmFromForeground(reminderId);
     setReminders(reminders.filter((r) => r.id !== reminderId));
     if (editingReminderId === reminderId) {
       setEditingReminderId(null);
@@ -712,9 +828,12 @@ const OptionsApp: React.FC = () => {
       r.id === reminderId ? { ...r, dismissed: !r.dismissed } : r
     );
     await persistReminders(next);
+    // Cancel alarm when dismissed, schedule when reopened
     if (reminder.dismissed) {
+      scheduleReminderAlarmFromForeground({ ...reminder, dismissed: false });
       showToast("Reminder reopened");
     } else {
+      cancelReminderAlarmFromForeground(reminderId);
       showToast("Reminder resolved");
     }
   };
@@ -759,12 +878,13 @@ const OptionsApp: React.FC = () => {
     if (!selectedJob) return;
     const today = formatTodayISO();
 
-    // Convert date-only strings to full ISO timestamps for storage
+    // Follow-up and interview dates are already ISO datetime strings from
+    // the DateTimePicker; appliedDate is a date-only string from DatePicker.
     const formWithTimestamps = {
       ...editForm,
       appliedDate: editForm.appliedDate ? new Date(editForm.appliedDate + "T00:00:00").toISOString() : undefined,
-      followUpDate: editForm.followUpDate ? new Date(editForm.followUpDate + "T00:00:00").toISOString() : undefined,
-      interviewDate: editForm.interviewDate ? new Date(editForm.interviewDate).toISOString() : undefined,
+      followUpDate: editForm.followUpDate || undefined,
+      interviewDate: editForm.interviewDate || undefined,
       ...prepareSalaryForStorage({
         salary: editForm.salaryRange || "",
         currency: editForm.currency,
@@ -788,6 +908,28 @@ const OptionsApp: React.FC = () => {
     await persistJobs(updated);
     setIsEditMode(false);
     showToast("All changes saved");
+
+    // Schedule follow-up / interview alarms for the saved job
+    const savedJob = updated.find((j) => j.id === selectedJob!.id);
+    if (savedJob) {
+      scheduleJobAlarmFromForeground(savedJob);
+    }
+
+    // Auto-create reminders for newly added interviews
+    const oldInterviews = selectedJob.interviews || [];
+    const newInterviews = editInterviews.filter(
+      (i) => !oldInterviews.some((o) => o.id === i.id)
+    );
+    for (const interview of newInterviews) {
+      const reminder = await reminderStorage.createReminder({
+        jobId: selectedJob.id,
+        type: "interview",
+        date: interview.date,
+        message: `Interview: ${interview.title}`,
+        dismissed: false,
+      });
+      scheduleReminderAlarmFromForeground(reminder);
+    }
   };
 
   const handleCancelEditMode = () => {
@@ -1043,30 +1185,85 @@ const OptionsApp: React.FC = () => {
     [jobs]
   );
 
-  const pendingReminderCount = useMemo(
-    () => reminders.filter((r) => !r.dismissed).length,
-    [reminders]
-  );
+  const notificationItemCount = useMemo(() => {
+    const reminderCount = reminders.filter((r) => !r.dismissed).length;
+    const followupCount = jobs.filter(
+      (j) => j.followUpDate && !Number.isNaN(new Date(j.followUpDate).getTime())
+    ).length;
+    const interviewCount = jobs.filter(
+      (j) => j.interviewDate && !Number.isNaN(new Date(j.interviewDate).getTime())
+    ).length;
+    return reminderCount + followupCount + interviewCount;
+  }, [reminders, jobs]);
 
-  // Group reminders by the company of the job they're attached to.
-  // Reminders without a job (custom/general) fall under "General".
-  const remindersByCompany = useMemo(() => {
-    const groups = new Map<string, Reminder[]>();
+  // Unified list of all notification-triggering items:
+  // reminders from storage + jobs with followUpDate + jobs with interviewDate.
+  // Grouped by company for the Notifications view.
+  const notificationItemsByCompany = useMemo(() => {
+    type NotificationEntry = {
+      kind: "reminder" | "job-followup" | "job-interview";
+      item: Reminder | JobApplication;
+      job?: JobApplication;
+    };
+    const groups = new Map<string, NotificationEntry[]>();
+
+    // Add reminders
     for (const reminder of reminders) {
-      const company =
-        reminder.jobId &&
-        jobs.find((j) => j.id === reminder.jobId)?.company
-          ? jobs.find((j) => j.id === reminder.jobId)!.company
-          : "General";
+      const job = reminder.jobId ? jobs.find((j) => j.id === reminder.jobId) : undefined;
+      const company = job?.company ?? "General";
       if (!groups.has(company)) groups.set(company, []);
-      groups.get(company)!.push(reminder);
+      groups.get(company)!.push({
+        kind: "reminder",
+        item: reminder,
+        job,
+      });
     }
+
+    // Add jobs with followUpDate
+    for (const job of jobs) {
+      if (!job.followUpDate || Number.isNaN(new Date(job.followUpDate).getTime()))
+        continue;
+      const company = job.company;
+      if (!groups.has(company)) groups.set(company, []);
+      groups.get(company)!.push({
+        kind: "job-followup",
+        item: job,
+        job,
+      });
+    }
+
+    // Add jobs with interviewDate
+    for (const job of jobs) {
+      if (!job.interviewDate || Number.isNaN(new Date(job.interviewDate).getTime()))
+        continue;
+      const company = job.company;
+      if (!groups.has(company)) groups.set(company, []);
+      groups.get(company)!.push({
+        kind: "job-interview",
+        item: job,
+        job,
+      });
+    }
+
     // Sort each group by date (soonest first)
     for (const [, list] of groups) {
-      list.sort(
-        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-      );
+      list.sort((a, b) => {
+        const aDate =
+          a.kind === "reminder"
+            ? new Date((a.item as Reminder).date).getTime()
+            : a.kind === "job-followup"
+              ? new Date((a.item as JobApplication).followUpDate!).getTime()
+              : new Date((a.item as JobApplication).interviewDate!).getTime();
+        const bDate =
+          b.kind === "reminder"
+            ? new Date((b.item as Reminder).date).getTime()
+            : b.kind === "job-followup"
+              ? new Date((b.item as JobApplication).followUpDate!).getTime()
+              : new Date((b.item as JobApplication).interviewDate!).getTime();
+        return aDate - bDate;
+      });
     }
+
     // Sort groups: General last, others alphabetically
     return [...groups.entries()].sort((a, b) => {
       if (a[0] === "General") return 1;
@@ -1092,8 +1289,8 @@ const OptionsApp: React.FC = () => {
       subtitle: "Highlighted requirements and quotes clipped from job postings",
     },
     reminders: {
-      title: "Reminders",
-      subtitle: "Follow-ups, interviews, and custom alerts grouped by company",
+      title: "Notifications",
+      subtitle: "Follow-ups, interviews, and custom alerts — all notification triggers grouped by company",
     },
     settings: {
       title: "Settings & Theme",
@@ -1443,9 +1640,9 @@ const OptionsApp: React.FC = () => {
                 <span className="sidebar-nav-icon">
                   <Clock size={18} strokeWidth={2} />
                 </span>
-                <span>Reminders</span>
+                <span>Notifications</span>
               </span>
-              <span className="sidebar-nav-count">{pendingReminderCount}</span>
+              <span className="sidebar-nav-count">{notificationItemCount}</span>
             </button>
 
             <button
@@ -1585,7 +1782,7 @@ const OptionsApp: React.FC = () => {
                   className="jt-btn jt-btn--ghost jt-btn--sm"
                   onClick={() => setExpandedGroups(new Set())}
                 >
-                  {expandedGroups.size === remindersByCompany.length
+                  {expandedGroups.size === notificationItemsByCompany.length
                     ? "Collapse All"
                     : "Expand All"}
                 </button>
@@ -1929,23 +2126,33 @@ const OptionsApp: React.FC = () => {
             </div>
           )}
 
-          {/* VIEW 4: Reminders */}
+          {/* VIEW 4: Notifications */}
           {activeNav === "reminders" && (
             <div className="options-reminders-list">
-              {reminders.length === 0 ? (
+              {notificationItemCount === 0 ? (
                 <div className="jt-empty-state">
-                  <div className="jt-empty-title">No reminders yet</div>
+                  <div className="jt-empty-title">No notifications yet</div>
                   <div className="jt-empty-desc">
-                    Create follow-up, interview, or custom reminders and group
-                    them by company. Resolve or delete them anytime.
+                    Set a follow-up date, interview date, or create a custom
+                    reminder to receive browser notifications when the time
+                    arrives.
                   </div>
-                  <button
-                    type="button"
-                    className="jt-btn jt-btn--primary jt-btn--sm"
-                    onClick={() => setIsAddReminderOpen(true)}
-                  >
-                    Create Reminder
-                  </button>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--primary jt-btn--sm"
+                      onClick={() => setIsAddReminderOpen(true)}
+                    >
+                      Create Reminder
+                    </button>
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--ghost jt-btn--sm"
+                      onClick={handleTestNotification}
+                    >
+                      Test Notification
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1961,7 +2168,8 @@ const OptionsApp: React.FC = () => {
                           handleCreateReminder(e);
                         }
                       }}
-                    >                      <div className="jt-field">
+                    >
+                      <div className="jt-field">
                         <label className="jt-label" htmlFor="jt-reminder-job">
                           Linked Job
                         </label>
@@ -2043,9 +2251,9 @@ const OptionsApp: React.FC = () => {
                       </div>
                       <div className="jt-field">
                         <label className="jt-label" htmlFor="jt-reminder-date">
-                          Date
+                          Date & Time
                         </label>
-                        <DatePicker
+                        <DateTimePicker
                           id="jt-reminder-date"
                           value={
                             (editingReminderId
@@ -2059,7 +2267,7 @@ const OptionsApp: React.FC = () => {
                               date: value,
                             }))
                           }
-                          placeholder="Select a date"
+                          placeholder="Select date & time"
                         />
                       </div>
                       <div style={{ display: "flex", gap: "8px", marginTop: 8 }}>
@@ -2085,10 +2293,14 @@ const OptionsApp: React.FC = () => {
                   ) : null}
 
                   <div className="jt-reminder-groups">
-                    {remindersByCompany.map(([company, group]) => {
+                    {notificationItemsByCompany.map(([company, group]) => {
                       const isExpanded = expandedGroups.has(company);
-                      const pendingCount = group.filter((r) => !r.dismissed)
-                        .length;
+                      const pendingCount = group.filter(
+                        (n) =>
+                          n.kind === "reminder"
+                            ? !(n.item as Reminder).dismissed
+                            : true
+                      ).length;
                       return (
                         <section
                           key={company}
@@ -2100,7 +2312,7 @@ const OptionsApp: React.FC = () => {
                             role="button"
                             tabIndex={0}
                             aria-expanded={isExpanded}
-                            aria-label={`${company} reminders (${pendingCount} pending)`}
+                            aria-label={`${company} notifications (${pendingCount} pending)`}
                           >
                             <div className="jt-reminder-group-title">
                               {isExpanded ? (
@@ -2112,7 +2324,9 @@ const OptionsApp: React.FC = () => {
                             </div>
                             <div className="jt-reminder-group-meta">
                               <span className="jt-reminder-count">
-                                {group.length} reminder{group.length === 1 ? "" : "s"}
+                                {group.length} notification{
+                                  group.length === 1 ? "" : "s"
+                                }
                               </span>
                               {pendingCount > 0 && (
                                 <span className="jt-reminder-count jt-reminder-count--pending">
@@ -2124,26 +2338,42 @@ const OptionsApp: React.FC = () => {
 
                           {isExpanded && (
                             <div className="jt-reminder-group-body">
-                              {group.map((reminder) => {
-                                const job = reminder.jobId
-                                  ? jobs.find((j) => j.id === reminder.jobId)
-                                  : undefined;
+                              {group.map((notification) => {
+                                const { kind, item, job } = notification;
+                                const isReminder = kind === "reminder";
+                                const reminder = isReminder ? (item as Reminder) : null;
+                                const jobApp =
+                                  kind === "job-followup" ||
+                                  kind === "job-interview"
+                                    ? (item as JobApplication)
+                                    : null;
                                 const isEditing =
-                                  editingReminderId === reminder.id;
-                                const isOverdueReminder = isOverdue(
-                                  reminder.date
-                                );
-                                const isDueSoonReminder = isDueSoon(
-                                  reminder.date
-                                );
+                                  editingReminderId === reminder?.id;
+                                const dateString =
+                                  kind === "reminder"
+                                    ? reminder!.date
+                                    : kind === "job-followup"
+                                      ? jobApp!.followUpDate!
+                                      : jobApp!.interviewDate!;
+                                const isOverdueDate = isOverdueUtil(dateString);
+                                const isDueSoonDate = isDueSoonUtil(dateString);
+                                const isResolved =
+                                  isReminder && reminder!.dismissed;
+                                const notificationId =
+                                  kind === "reminder"
+                                    ? `reminder-${reminder!.id}`
+                                    : kind === "job-followup"
+                                      ? `followup-${jobApp!.id}`
+                                      : `interview-${jobApp!.id}`;
+
                                 return (
                                   <article
-                                    key={reminder.id}
+                                    key={notificationId}
                                     className={`jt-reminder-item ${
-                                      reminder.dismissed ? "is-resolved" : ""
+                                      isResolved ? "is-resolved" : ""
                                     } ${isEditing ? "is-editing" : ""}`}
                                   >
-                                    {isEditing ? (
+                                    {isEditing && reminder ? (
                                       <div className="jt-reminder-edit">
                                         <div className="jt-field">
                                           <label className="jt-label">
@@ -2162,10 +2392,12 @@ const OptionsApp: React.FC = () => {
                                         </div>
                                         <div className="jt-field">
                                           <label className="jt-label">
-                                            Date
+                                            Date & Time
                                           </label>
-                                          <DatePicker
-                                            value={reminderDraft.date || undefined}
+                                          <DateTimePicker
+                                            value={
+                                              reminderDraft.date || undefined
+                                            }
                                             onChange={(value) =>
                                               setReminderDraft((prev) => ({
                                                 ...prev,
@@ -2195,15 +2427,23 @@ const OptionsApp: React.FC = () => {
                                       <>
                                         <div className="jt-reminder-content">
                                           <div className="jt-reminder-message">
-                                            {reminder.message}
+                                            {isReminder
+                                              ? reminder!.message
+                                              : kind === "job-followup"
+                                                ? `Follow up: ${jobApp!.position}`
+                                                : `Interview: ${jobApp!.position}`}
                                           </div>
                                           <div className="jt-reminder-meta">
                                             <span className="jt-reminder-type">
-                                              {reminder.type.charAt(0).toUpperCase() +
-                                                reminder.type.slice(1)}
+                                              {isReminder
+                                                ? reminder!.type.charAt(0).toUpperCase() +
+                                                  reminder!.type.slice(1)
+                                                : kind === "job-followup"
+                                                  ? "Follow-up"
+                                                  : "Interview"}
                                             </span>
                                             <span className="jt-reminder-date">
-                                              {formatDateTime(reminder.date)}
+                                              {formatDateTime(dateString)}
                                             </span>
                                             {job && (
                                               <span className="jt-reminder-job">
@@ -2212,7 +2452,7 @@ const OptionsApp: React.FC = () => {
                                             )}
                                           </div>
                                           <div className="jt-reminder-status">
-                                            {reminder.dismissed ? (
+                                            {isResolved ? (
                                               <span
                                                 className="jt-reminder-badge jt-reminder-badge--resolved"
                                               >
@@ -2221,13 +2461,13 @@ const OptionsApp: React.FC = () => {
                                               </span>
                                             ) : (
                                               <>
-                                                {isOverdueReminder ? (
+                                                {isOverdueDate ? (
                                                   <span
                                                     className="jt-reminder-badge jt-reminder-badge--overdue"
                                                   >
                                                     Overdue
                                                   </span>
-                                                ) : isDueSoonReminder ? (
+                                                ) : isDueSoonDate ? (
                                                   <span
                                                     className="jt-reminder-badge jt-reminder-badge--due"
                                                   >
@@ -2245,37 +2485,95 @@ const OptionsApp: React.FC = () => {
                                           </div>
                                         </div>
                                         <div className="jt-reminder-actions">
-                                          <button
-                                            type="button"
-                                            className={`jt-btn jt-btn--ghost jt-btn--sm ${
-                                              reminder.dismissed
-                                                ? "jt-btn--primary"
-                                                : "jt-btn--danger"
-                                            }`}
-                                            onClick={() =>
-                                              handleToggleDismiss(reminder.id)
-                                            }
-                                          >
-                                            {reminder.dismissed
-                                              ? "Reopen"
-                                              : "Resolve"}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="jt-btn jt-btn--ghost jt-btn--sm"
-                                            onClick={() => handleEditReminder(reminder)}
-                                          >
-                                            <EditIcon size={14} strokeWidth={2} />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="jt-btn jt-btn--ghost jt-btn--sm"
-                                            onClick={() =>
-                                              handleDeleteReminder(reminder.id)
-                                            }
-                                          >
-                                            <TrashIcon size={14} strokeWidth={2} />
-                                          </button>
+                                          {isReminder ? (
+                                            <>
+                                              <button
+                                                type="button"
+                                                className={`jt-btn jt-btn--ghost jt-btn--sm ${
+                                                  reminder!.dismissed
+                                                    ? "jt-btn--primary"
+                                                    : "jt-btn--danger"
+                                                }`}
+                                                onClick={() =>
+                                                  handleToggleDismiss(reminder!.id)
+                                                }
+                                              >
+                                                {reminder!.dismissed
+                                                  ? "Reopen"
+                                                  : "Resolve"}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                className="jt-btn jt-btn--ghost jt-btn--sm"
+                                                onClick={() =>
+                                                  handleEditReminder(reminder!)
+                                                }
+                                              >
+                                                <EditIcon size={14} strokeWidth={2} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                className="jt-btn jt-btn--ghost jt-btn--sm"
+                                                onClick={() =>
+                                                  handleDeleteReminder(reminder!.id)
+                                                }
+                                              >
+                                                <TrashIcon size={14} strokeWidth={2} />
+                                              </button>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <button
+                                                type="button"
+                                                className="jt-btn jt-btn--danger jt-btn--sm"
+                                                onClick={() => {
+                                                  // Clear the date to dismiss the notification trigger
+                                                  const updatedJobs = jobs.map((j) =>
+                                                    j.id === jobApp!.id
+                                                      ? {
+                                                          ...j,
+                                                          ...(kind === "job-followup"
+                                                            ? {
+                                                                followUpDate: undefined,
+                                                              }
+                                                            : {
+                                                                interviewDate: undefined,
+                                                              }),
+                                                      }
+                                                    : j
+                                                  );
+                                                  void persistJobs(updatedJobs);
+                                                  scheduleJobAlarmFromForeground(
+                                                    updatedJobs.find(
+                                                      (j) => j.id === jobApp!.id
+                                                    )!
+                                                  );
+                                                  showToast(
+                                                    `${
+                                                      kind === "job-followup"
+                                                        ? "Follow-up"
+                                                        : "Interview"
+                                                    } notification dismissed`
+                                                  );
+                                                }}
+                                              >
+                                                Dismiss
+                                              </button>
+                                              {jobApp?.id && (
+                                                <button
+                                                  type="button"
+                                                  className="jt-btn jt-btn--ghost jt-btn--sm"
+                                                  onClick={() =>
+                                                    setSelectedJobIdWithUrl(
+                                                      jobApp.id
+                                                    )
+                                                  }
+                                                >
+                                                  Open Job
+                                                </button>
+                                              )}
+                                            </>
+                                          )}
                                         </div>
                                       </>
                                     )}
@@ -2570,14 +2868,14 @@ const OptionsApp: React.FC = () => {
                         />
                       </div>
                       <div className="jt-field">
-                        <DatePicker
+                        <DateTimePicker
                           id="jt-edit-followUpDate"
                           value={editForm.followUpDate || ""}
                           onChange={(v) =>
                             handleEditFormChange("followUpDate", v)
                           }
-                          label="Follow-Up Date"
-                          placeholder="Select a date"
+                          label="Follow-Up Date & Time"
+                          placeholder="Select date & time"
                         />
                       </div>
                       <div className="jt-field">

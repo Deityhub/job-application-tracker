@@ -1406,3 +1406,14 @@ body,
     grid-template-columns: 204px minmax(0, 1fr);
   }
 }
+
+/* Notification permission status text colors */
+.jt-text--success {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.jt-text--muted {
+  color: var(--text-muted);
+  font-weight: 500;
+}

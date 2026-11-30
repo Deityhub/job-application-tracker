@@ -17,6 +17,7 @@ import type {
   ChecklistItem,
   TimelineEvent,
 } from "@shared/types";
+import { generateId } from "@shared/utils";
 
 // Re-export types for consumers
 export type {
@@ -352,6 +353,13 @@ export const reminderStorage = {
   async getByJobId(jobId: string): Promise<Reminder[]> {
     const all = await this.getAll();
     return all.filter((r) => r.jobId === jobId);
+  },
+
+  /** Create a new reminder (alias for save with a fresh id). */
+  async createReminder(reminder: Omit<Reminder, "id">): Promise<Reminder> {
+    const next: Reminder = { ...reminder, id: generateId() };
+    await this.save(next);
+    return next;
   },
 
   async save(reminder: Reminder): Promise<void> {
