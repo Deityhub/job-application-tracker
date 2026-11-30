@@ -21,7 +21,7 @@ import {
 } from "@shared/types";
 import type { Reminder } from "@shared/storage";
 import { formatDate, formatDateTime } from "@shared/utils";
-import { DatePicker, DateTimePicker } from "@shared/components";
+import { DateTimePicker } from "@shared/components";
 import "./styles.css";
 import { Sun, Moon, X as XIcon } from "@shared/icons";
 import {
@@ -173,12 +173,6 @@ function formatNowISO(): string {
   const now = new Date();
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-}
-
-/** Extract YYYY-MM-DD from an ISO datetime string for <input type="date">. */
-function isoToDate(iso: string | undefined): string {
-  if (!iso) return "";
-  return iso.slice(0, 10);
 }
 
 /* ==========================================================================
@@ -352,7 +346,7 @@ const PopupApp: React.FC = () => {
       setDupLocation(existingJob.location || "");
       setDupContactPerson(existingJob.contactPerson || "");
       setDupContactEmail(existingJob.contactEmail || "");
-      setDupFollowUpDate(isoToDate(existingJob.followUpDate));
+      setDupFollowUpDate(existingJob.followUpDate || "");
       setDupTags(existingJob.tags || []);
       setDupSource(existingJob.source || "manual");
       setDupSalary(existingJob.salaryRange || "");
@@ -399,10 +393,8 @@ const PopupApp: React.FC = () => {
     const now = formatTodayISO();
     const jobId = `job-${Date.now()}`;
 
-    // Convert followUpDate from YYYY-MM-DD (date input) to full ISO timestamp
-    const followUpTimestamp = followUpDate
-      ? new Date(followUpDate + "T00:00:00").toISOString()
-      : undefined;
+    // Follow-up date is already an ISO datetime string from DateTimePicker
+    const followUpTimestamp = followUpDate || undefined;
 
     const newEntry: JobApplication = {
       id: jobId,
@@ -438,6 +430,48 @@ const PopupApp: React.FC = () => {
     };
 
     await persistJobs([newEntry, ...jobs]);
+
+    // Schedule follow-up alarm directly so notifications fire reliably
+    if (followUpTimestamp) {
+      const due = new Date(followUpTimestamp).getTime();
+      const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+      try {
+        await chrome.alarms.create(`followup-${newEntry.id}`, {
+          delayInMinutes: mins <= 0 ? 0 : mins,
+        });
+      } catch (err) {
+        console.error("[JobTracker] Failed to schedule follow-up alarm:", err);
+      }
+    }
+
+    // Create a follow-up reminder when a follow-up date-time is set
+    if (followUpTimestamp) {
+      const nextReminders: Reminder[] = [
+        {
+          id: `rem-${Date.now()}`,
+          jobId,
+          type: "followup",
+          date: followUpTimestamp,
+          message: `Follow up on ${newEntry.position} at ${newEntry.company}`,
+          dismissed: false,
+        },
+        ...reminders,
+      ];
+      await persistReminders(nextReminders);
+
+      // Schedule reminder alarm directly
+      const reminder = nextReminders[0];
+      const due = new Date(reminder.date).getTime();
+      const rMins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+      try {
+        await chrome.alarms.create(`reminder-${reminder.id}`, {
+          delayInMinutes: rMins <= 0 ? 0 : rMins,
+        });
+      } catch (err) {
+        console.error("[JobTracker] Failed to schedule reminder alarm:", err);
+      }
+    }
+
     showToast(`Saved ${newEntry.company} — ${newEntry.position}`);
   };
 
@@ -456,10 +490,8 @@ const PopupApp: React.FC = () => {
     if (!existingJob) return;
     const now = formatTodayISO();
 
-    // Convert dupFollowUpDate from YYYY-MM-DD (date input) to full ISO timestamp
-    const followUpTimestamp = dupFollowUpDate
-      ? new Date(dupFollowUpDate + "T00:00:00").toISOString()
-      : undefined;
+    // Follow-up date is already an ISO datetime string from DateTimePicker
+    const followUpTimestamp = dupFollowUpDate || undefined;
 
     const updated = jobs.map((j) =>
       j.id === existingJob.id
@@ -481,6 +513,46 @@ const PopupApp: React.FC = () => {
         : j
     );
     await persistJobs(updated);
+
+    // Schedule follow-up alarm directly so notifications fire reliably
+    const updatedJob = updated.find((j) => j.id === existingJob!.id);
+    if (updatedJob) {
+      if (followUpTimestamp) {
+        const due = new Date(followUpTimestamp).getTime();
+        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+        try {
+          await chrome.alarms.create(`followup-${existingJob.id}`, {
+            delayInMinutes: mins <= 0 ? 0 : mins,
+          });
+        } catch (err) {
+          console.error("[JobTracker] Failed to schedule follow-up alarm:", err);
+        }
+      } else {
+        try {
+          await chrome.alarms.clear(`followup-${existingJob.id}`);
+        } catch (err) {
+          console.error("[JobTracker] Failed to clear follow-up alarm:", err);
+        }
+      }
+      if (updatedJob.interviewDate) {
+        const due = new Date(updatedJob.interviewDate).getTime();
+        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
+        try {
+          await chrome.alarms.create(`interview-${existingJob.id}`, {
+            delayInMinutes: mins <= 0 ? 0 : mins,
+          });
+        } catch (err) {
+          console.error("[JobTracker] Failed to schedule interview alarm:", err);
+        }
+      } else {
+        try {
+          await chrome.alarms.clear(`interview-${existingJob.id}`);
+        } catch (err) {
+          console.error("[JobTracker] Failed to clear interview alarm:", err);
+        }
+      }
+    }
+
     showToast("Details updated");
   };
 
@@ -774,12 +846,12 @@ const PopupApp: React.FC = () => {
                     />
                   </div>
                   <div className="jt-field">
-                    <DatePicker
+                    <DateTimePicker
                       id="jt-dup-followup"
                       value={dupFollowUpDate}
                       onChange={(v) => setDupFollowUpDate(v ?? "")}
-                      label="Follow-Up Date"
-                      placeholder="Select a date"
+                      label="Follow-Up Date & Time"
+                      placeholder="Select date & time"
                     />
                   </div>
                   <div className="jt-field">
@@ -1106,12 +1178,12 @@ const PopupApp: React.FC = () => {
                 </div>
 
                 <div className="jt-field">
-                  <DatePicker
+                  <DateTimePicker
                     id="jt-cap-followup"
                     value={followUpDate}
                     onChange={(v) => setFollowUpDate(v ?? "")}
-                    label="Follow-Up Date"
-                    placeholder="Select a date"
+                    label="Follow-Up Date & Time"
+                    placeholder="Select date & time"
                   />
                 </div>
 

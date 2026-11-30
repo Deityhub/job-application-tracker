@@ -131,7 +131,10 @@ export function DateTimePicker({
     };
   }, [open]);
 
-  // Position popover below trigger button
+  // Position popover below trigger button, flipping above when there's
+  // not enough room below. If it fits neither above nor below (trigger
+  // too close to a viewport edge), clamp it so it stays visible instead
+  // of being cut off by the popup boundary.
   useEffect(() => {
     if (!open || !buttonRef.current) {
       setPosition(null);
@@ -142,8 +145,17 @@ export function DateTimePicker({
     let left = rect.left;
     const popoverHeight = stacked ? 430 : 340;
     const popoverWidth = stacked ? 300 : 520;
-    if (top + popoverHeight > window.innerHeight && rect.top - popoverHeight > 0) {
-      top = rect.top - popoverHeight - 6;
+
+    const maxTop = window.innerHeight - popoverHeight - 6;
+    if (top + popoverHeight > window.innerHeight) {
+      // Try flipping above the trigger
+      const flipTop = rect.top - popoverHeight - 6;
+      if (flipTop >= 6) {
+        top = flipTop;
+      } else if (maxTop >= 6) {
+        // Neither above nor below fits — clamp to the bottom viewport edge
+        top = maxTop;
+      }
     }
     if (left + popoverWidth > window.innerWidth) {
       left = window.innerWidth - popoverWidth - 8;

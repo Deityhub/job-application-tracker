@@ -7,7 +7,7 @@ A cross-browser (Chrome/Edge/Firefox) extension to track job applications across
 - 📋 **Kanban Board** - Visual status tracking (Wishlist → Applied → Screening → Interviewing → Offer → Rejected → Withdrawn → Ghosted). All boards render in one horizontal row with x-axis scroll.
 - 🔍 **Auto-detect** - Extract job data from LinkedIn, Indeed, Glassdoor, Wellfound, Lever, Greenhouse, Workday (gated by the Auto-detect setting).
 - 📝 **Rich Details** - Notes, contacts, salary, per-job currency, follow-up dates, tags, documents, interviews, timeline, checklist
-- 🔔 **Smart Reminders** - Follow-up notifications with snooze (gated by the Notifications setting)
+- 🔔 **Smart Reminders** - Follow-up and interview notifications with snooze (gated by the Notifications setting)
 - 📊 **Statistics** - Response rates, interview rates, offer rates
 - 💾 **Export/Import** - CSV and JSON for backup/portability
 - 🔒 **Local-first** - All data stored locally in your browser (no cloud required)
@@ -124,11 +124,15 @@ assets/icons/            # Extension PNG icons (16, 32, 48, 96, 128)
 - **Import**: Same dialog → Select file → Import
 - **Backup**: All data in `chrome.storage.local` (syncs across Chrome profiles if browser sync is on)
 
-### Reminders
-- Set a follow-up date when adding/editing
-- Browser notifications at the due date
-- Snooze or mark done from the notification
-- Disable notifications in Settings if desired
+### Reminders & Notifications
+
+- **Follow-up notifications**: Set a follow-up date-time when adding or editing a job. A browser notification fires at the due time with the title `Follow up: {position} at {company}`. Action buttons let you Mark Done, Snooze 1 day, or Snooze 3 days.
+- **Interview notifications**: Set an interview date-time when adding or editing an interview. A browser notification fires at the interview time with the title `Interview: {position} at {company}`. Action buttons let you Mark Done, Snooze 1 hour, or Snooze 3 hours.
+- **Add Interview notifications**: When adding a new interview to a job in the dashboard, a reminder is automatically created for the interview date-time.
+- Snoozing updates the date-time and reschedules the notification automatically.
+- Notifications are suppressed when "Browser notifications" is Off in Settings.
+- The dashboard → Notifications page lists all notification triggers (reminders, follow-up dates, interview dates) grouped by company.
+
 
 ## Settings
 

@@ -10,6 +10,10 @@
 import type { JobApplication } from "@shared/types";
 import type { Reminder } from "@shared/storage";
 
+// Firefox detection for notifications API differences
+const IS_FIREFOX = typeof navigator !== "undefined" &&
+  navigator.userAgent.toLowerCase().includes("firefox");
+
 const TRACKING_PARAMS = new Set([
   "utm_source",
   "utm_medium",
@@ -27,6 +31,8 @@ const TRACKING_PARAMS = new Set([
 const MENU_SAVE_PAGE = "jt-save-page";
 const MENU_SAVE_SNIPPET = "jt-save-snippet";
 const ALARM_REMINDER_PREFIX = "reminder-";
+const ALARM_FOLLOWUP_PREFIX = "followup-";
+const ALARM_INTERVIEW_PREFIX = "interview-";
 
 /* ==========================================================================
    1. URL & Storage Helpers (Consistent with Popup, Content & Options)
@@ -284,6 +290,85 @@ async function rescheduleAllReminders(): Promise<void> {
   }
 }
 
+/** Minutes from now until a job's follow-up date-time is due. */
+function minutesUntilFollowup(job: JobApplication): number {
+  if (!job.followUpDate) return -1;
+  const due = new Date(job.followUpDate).getTime();
+  if (Number.isNaN(due)) return -1;
+  return (due - Date.now()) / 1000 / 60;
+}
+
+/** Minutes from now until a job's interview date-time is due. */
+function minutesUntilInterview(job: JobApplication): number {
+  if (!job.interviewDate) return -1;
+  const due = new Date(job.interviewDate).getTime();
+  if (Number.isNaN(due)) return -1;
+  return (due - Date.now()) / 1000 / 60;
+}
+
+function followupAlarmName(jobId: string): string {
+  return `${ALARM_FOLLOWUP_PREFIX}${jobId}`;
+}
+
+function interviewAlarmName(jobId: string): string {
+  return `${ALARM_INTERVIEW_PREFIX}${jobId}`;
+}
+
+/** Schedule a one-time alarm for a job's follow-up date-time. */
+async function scheduleFollowupAlarm(job: JobApplication): Promise<void> {
+  if (!job.followUpDate) {
+    await cancelFollowupAlarm(job.id);
+    return;
+  }
+  const mins = minutesUntilFollowup(job);
+  if (mins <= 0) {
+    await chrome.alarms.create(followupAlarmName(job.id), {
+      delayInMinutes: 0,
+    });
+  } else {
+    await chrome.alarms.create(followupAlarmName(job.id), {
+      delayInMinutes: mins,
+    });
+  }
+}
+
+/** Cancel any pending follow-up alarm for a job. */
+async function cancelFollowupAlarm(jobId: string): Promise<void> {
+  await chrome.alarms.clear(followupAlarmName(jobId));
+}
+
+/** Schedule a one-time alarm for a job's interview date-time. */
+async function scheduleInterviewAlarm(job: JobApplication): Promise<void> {
+  if (!job.interviewDate) {
+    await cancelInterviewAlarm(job.id);
+    return;
+  }
+  const mins = minutesUntilInterview(job);
+  if (mins <= 0) {
+    await chrome.alarms.create(interviewAlarmName(job.id), {
+      delayInMinutes: 0,
+    });
+  } else {
+    await chrome.alarms.create(interviewAlarmName(job.id), {
+      delayInMinutes: mins,
+    });
+  }
+}
+
+/** Cancel any pending interview alarm for a job. */
+async function cancelInterviewAlarm(jobId: string): Promise<void> {
+  await chrome.alarms.clear(interviewAlarmName(jobId));
+}
+
+/** Re-schedule all job-based follow-up and interview alarms from storage. */
+async function rescheduleJobAlarms(): Promise<void> {
+  const { jobs } = await getStoredJobs();
+  for (const job of jobs) {
+    await scheduleFollowupAlarm(job);
+    await scheduleInterviewAlarm(job);
+  }
+}
+
 /** Update toolbar badge title with open reminder count. */
 async function refreshReminderBadge(): Promise<void> {
   const data = (await chrome.storage.local.get("reminders")) ?? {};
@@ -333,6 +418,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   });
 
   void rescheduleAllReminders();
+  void rescheduleJobAlarms();
   void refreshActionBadge();
 
   // Open welcome page on first install (not on updates)
@@ -343,6 +429,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 
 chrome.runtime.onStartup.addListener(() => {
   void rescheduleAllReminders();
+  void rescheduleJobAlarms();
   void refreshActionBadge();
 });
 
@@ -364,44 +451,202 @@ chrome.commands.onCommand.addListener((command) => {
   }
 });
 
-/** Alarm fires exactly when a reminder is due. Alarm name is "reminder-{id}". */
+/** Alarm fires when a reminder, follow-up, or interview is due.
+ *  Alarm name prefixes: "reminder-{id}", "followup-{jobId}", "interview-{jobId}".
+ *
+ *  Important: alarms must NOT auto-dismiss. The user must explicitly
+ *  dismiss via the "Mark Done" notification button or by closing the
+ *  notification. We only fire the notification here; dismissal is handled
+ *  by onButtonClicked (Mark Done) and onClosed (user closed it).
+ */
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (!alarm.name.startsWith(ALARM_REMINDER_PREFIX)) return;
+  const settings = (await chrome.storage.local.get("settings")) ?? {};
+  if (settings.settings?.showNotifications === false) {
+    return;
+  }
 
-  const reminderId = alarm.name.replace(ALARM_REMINDER_PREFIX, "");
+  if (alarm.name.startsWith(ALARM_REMINDER_PREFIX)) {
+    const reminderId = alarm.name.replace(ALARM_REMINDER_PREFIX, "");
+    const data = (await chrome.storage.local.get("reminders")) ?? {};
+    const reminders: Reminder[] = Array.isArray(data.reminders)
+      ? data.reminders
+      : [];
+    const reminder = reminders.find((r) => r.id === reminderId);
+    if (!reminder || reminder.dismissed) return;
 
-  const data = (await chrome.storage.local.get("reminders")) ?? {};
-  const reminders: Reminder[] = Array.isArray(data.reminders)
-    ? data.reminders
-    : [];
-  const reminder = reminders.find((r) => r.id === reminderId);
+    // Fire the notification only — do NOT auto-dismiss.
+    await sendReminderNotification(reminder);
+    return;
+  }
 
-  if (!reminder || reminder.dismissed) return;
+  if (alarm.name.startsWith(ALARM_FOLLOWUP_PREFIX)) {
+    const jobId = alarm.name.replace(ALARM_FOLLOWUP_PREFIX, "");
+    const { jobs } = await getStoredJobs();
+    const job = jobs.find((j) => j.id === jobId);
+    if (!job || !job.followUpDate) return;
 
-  await sendReminderNotification(reminder);
+    // Fire the notification only — do NOT auto-clear the date.
+    await sendFollowupNotification(job);
+    return;
+  }
 
-  // Mark dismissed so it doesn't re-fire if the alarm somehow triggers again
-  const updated = reminders.map((r) =>
-    r.id === reminderId ? { ...r, dismissed: true } : r,
-  );
-  await chrome.storage.local.set({ reminders: updated });
+  if (alarm.name.startsWith(ALARM_INTERVIEW_PREFIX)) {
+    const jobId = alarm.name.replace(ALARM_INTERVIEW_PREFIX, "");
+    const { jobs } = await getStoredJobs();
+    const job = jobs.find((j) => j.id === jobId);
+    if (!job || !job.interviewDate) return;
 
-  await refreshReminderBadge();
+    // Fire the notification only — do NOT auto-clear the date.
+    await sendInterviewNotification(job);
+    return;
+  }
 });
 
 // Open dashboard when a reminder notification is clicked
 chrome.notifications.onClicked.addListener(async (notificationId) => {
-  if (!notificationId.startsWith("reminder-")) return;
-  const reminderId = notificationId.replace("reminder-", "");
+  if (notificationId.startsWith("reminder-")) {
+    const reminderId = notificationId.replace("reminder-", "");
+    const data = (await chrome.storage.local.get("reminders")) ?? {};
+    const reminders: Reminder[] = Array.isArray(data.reminders)
+      ? data.reminders
+      : [];
+    const reminder = reminders.find((r) => r.id === reminderId);
+    if (reminder?.jobId) {
+      await openOptionsDashboard(reminder.jobId);
+    }
+    return;
+  }
 
-  const data = (await chrome.storage.local.get("reminders")) ?? {};
-  const reminders: Reminder[] = Array.isArray(data.reminders)
-    ? data.reminders
-    : [];
-  const reminder = reminders.find((r) => r.id === reminderId);
+  if (notificationId.startsWith("followup-")) {
+    const jobId = notificationId.replace("followup-", "");
+    await openOptionsDashboard(jobId);
+    return;
+  }
 
-  if (reminder?.jobId) {
-    await openOptionsDashboard(reminder.jobId);
+  if (notificationId.startsWith("interview-")) {
+    const jobId = notificationId.replace("interview-", "");
+    await openOptionsDashboard(jobId);
+    return;
+  }
+});
+
+/* ==========================================================================
+   Notification Button Click Handling (Mark Done)
+   ========================================================================== */
+chrome.notifications.onButtonClicked.addListener(
+  async (notificationId, buttonIndex) => {
+    const settings = (await chrome.storage.local.get("settings")) ?? {};
+    if (settings.settings?.showNotifications === false) return;
+
+    // Only handle buttonIndex 0 (Mark Done) - snooze buttons removed
+    if (buttonIndex !== 0) return;
+
+    if (notificationId.startsWith("followup-")) {
+      const jobId = notificationId.replace("followup-", "");
+      const { jobs } = await getStoredJobs();
+      const job = jobs.find((j) => j.id === jobId);
+      if (!job) return;
+
+      // Mark done: clear follow-up date
+      const updated = jobs.map((j) =>
+        j.id === jobId ? { ...j, followUpDate: undefined } : j,
+      );
+      await chrome.storage.local.set({ jobApplications: updated });
+      await cancelFollowupAlarm(jobId);
+      await refreshActionBadge();
+      return;
+    }
+
+    if (notificationId.startsWith("interview-")) {
+      const jobId = notificationId.replace("interview-", "");
+      const { jobs } = await getStoredJobs();
+      const job = jobs.find((j) => j.id === jobId);
+      if (!job) return;
+
+      // Mark done: clear interview date
+      const updated = jobs.map((j) =>
+        j.id === jobId ? { ...j, interviewDate: undefined } : j,
+      );
+      await chrome.storage.local.set({ jobApplications: updated });
+      await cancelInterviewAlarm(jobId);
+      await refreshActionBadge();
+      return;
+    }
+
+    if (notificationId.startsWith("reminder-")) {
+      const reminderId = notificationId.replace("reminder-", "");
+      const data = (await chrome.storage.local.get("reminders")) ?? {};
+      const reminders: Reminder[] = Array.isArray(data.reminders)
+        ? data.reminders
+        : [];
+      const reminder = reminders.find((r) => r.id === reminderId);
+      if (!reminder) return;
+
+      // Mark done: dismiss the reminder
+      const updated = reminders.map((r) =>
+        r.id === reminderId ? { ...r, dismissed: true } : r,
+      );
+      await chrome.storage.local.set({ reminders: updated });
+      await cancelReminderAlarm(reminderId);
+      await refreshReminderBadge();
+      return;
+    }
+  }
+);
+
+/* ==========================================================================
+   Notification Closed Handling (dismiss on user close)
+   ========================================================================== */
+chrome.notifications.onClosed.addListener(async (notificationId) => {
+  // Reminder: dismiss when user closes the notification
+  if (notificationId.startsWith("reminder-")) {
+    const reminderId = notificationId.replace("reminder-", "");
+    const data = (await chrome.storage.local.get("reminders")) ?? {};
+    const reminders: Reminder[] = Array.isArray(data.reminders)
+      ? data.reminders
+      : [];
+    const reminder = reminders.find((r) => r.id === reminderId);
+    if (reminder && !reminder.dismissed) {
+      const updated = reminders.map((r) =>
+        r.id === reminderId ? { ...r, dismissed: true } : r,
+      );
+      await chrome.storage.local.set({ reminders: updated });
+      await cancelReminderAlarm(reminderId);
+      await refreshReminderBadge();
+    }
+    return;
+  }
+
+  // Follow-up: clear the date when user closes the notification
+  if (notificationId.startsWith("followup-")) {
+    const jobId = notificationId.replace("followup-", "");
+    const { jobs } = await getStoredJobs();
+    const job = jobs.find((j) => j.id === jobId);
+    if (job && job.followUpDate) {
+      const updated = jobs.map((j) =>
+        j.id === jobId ? { ...j, followUpDate: undefined } : j,
+      );
+      await chrome.storage.local.set({ jobApplications: updated });
+      await cancelFollowupAlarm(jobId);
+      await refreshActionBadge();
+    }
+    return;
+  }
+
+  // Interview: clear the date when user closes the notification
+  if (notificationId.startsWith("interview-")) {
+    const jobId = notificationId.replace("interview-", "");
+    const { jobs } = await getStoredJobs();
+    const job = jobs.find((j) => j.id === jobId);
+    if (job && job.interviewDate) {
+      const updated = jobs.map((j) =>
+        j.id === jobId ? { ...j, interviewDate: undefined } : j,
+      );
+      await chrome.storage.local.set({ jobApplications: updated });
+      await cancelInterviewAlarm(jobId);
+      await refreshActionBadge();
+    }
+    return;
   }
 });
 
@@ -410,21 +655,92 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
    ========================================================================== */
 async function sendReminderNotification(reminder: Reminder): Promise<void> {
   const settings = (await chrome.storage.local.get("settings")) ?? {};
-  if (settings.settings?.showNotifications === false) return;
+  if (settings.settings?.showNotifications === false) {
+    return;
+  }
 
   const notificationId = `reminder-${reminder.id}`;
   try {
+    const iconUrl = chrome.runtime.getURL("assets/icons/icon48.png");
     await chrome.notifications.create(notificationId, {
       type: "basic",
-      iconUrl: chrome.runtime.getURL("assets/icons/icon48.png"),
+      iconUrl,
       title: "Job Tracker Reminder",
       message: reminder.message,
       priority: 2,
+      ...(!IS_FIREFOX && {
+        buttons: [{ title: "Mark Done" }],
+      }),
     });
   } catch (err) {
+    const lastError = chrome.runtime.lastError;
     console.error(
-      "[JobTracker Background] Failed to send reminder notification:",
+      `[JobTracker] Failed to create notification ${notificationId}:`,
       err,
+      "| lastError:",
+      lastError,
+    );
+  }
+}
+
+/** Send a follow-up notification for a job. */
+async function sendFollowupNotification(job: JobApplication): Promise<void> {
+  const settings = (await chrome.storage.local.get("settings")) ?? {};
+  if (settings.settings?.showNotifications === false) {
+    return;
+  }
+
+  const notificationId = `followup-${job.id}`;
+  try {
+    const iconUrl = chrome.runtime.getURL("assets/icons/icon48.png");
+    await chrome.notifications.create(notificationId, {
+      type: "basic",
+      iconUrl,
+      title: `Follow up: ${job.position} at ${job.company}`,
+      message: "It's time to follow up on your application.",
+      priority: 2,
+      ...(!IS_FIREFOX && {
+        buttons: [{ title: "Mark Done" }],
+      }),
+    });
+  } catch (err) {
+    const lastError = chrome.runtime.lastError;
+    console.error(
+      `[JobTracker] Failed to create notification ${notificationId}:`,
+      err,
+      "| lastError:",
+      lastError,
+    );
+  }
+}
+
+/** Send an interview notification for a job. */
+async function sendInterviewNotification(job: JobApplication): Promise<void> {
+  const settings = (await chrome.storage.local.get("settings")) ?? {};
+  if (settings.settings?.showNotifications === false) {
+    return;
+  }
+
+  const notificationId = `interview-${job.id}`;
+  try {
+    const iconUrl = chrome.runtime.getURL("assets/icons/icon48.png");
+    await chrome.notifications.create(notificationId, {
+      type: "basic",
+      iconUrl,
+      title: `Interview: ${job.position} at ${job.company}`,
+      message: "Your interview is starting now.",
+      priority: 2,
+      ...(!IS_FIREFOX && {
+        buttons: [{ title: "Mark Done" }],
+      }),
+    });
+  } catch (err) {
+    const lastError = chrome.runtime.lastError;
+    console.error(
+      `[JobTracker] Failed to create notification ${notificationId}:`,
+      err,
+      "| lastError:",
+      lastError,
     );
   }
 }
@@ -437,6 +753,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
   if (changes.jobApplications) {
     void refreshActionBadge();
+    void rescheduleJobAlarms();
   }
 
   // When reminders change, re-schedule alarms for new/edited reminders and
