@@ -41,9 +41,9 @@ VISUAL KANBAN BOARD OR TABLE LISTING
 • All your job listing can also be viewed on the table.
 
 SET REMINDERS, NEVER GHOST A RECRUITER
-• Set a follow-up date when you save or edit any application.
-• Get a browser notification at 9 AM on the day it's due.
-• Snooze or mark done from the notification. Default reminder window is 7 days (configurable in Settings).
+• Set a follow-up date-time when you save or edit any application.
+• Get a browser notification at the exact date-time you set.
+• Mark done from the notification (or dismiss it). Default follow-up window is 7 days (configurable in Settings).
 
 RICH DETAILS PER JOB
 • Notes, contacts, salary, per-job currency (USD, EUR, GBP, and more — each job can have its own), follow-up dates, tags, documents, interviews, timeline, and checklist items.
@@ -55,7 +55,7 @@ LOCAL-FIRST, PRIVATE BY DESIGN
 • Optional Chrome sync across your signed-in devices.
 ```
 
-**Search terms / keywords** (Edge allows up to 7, Safari is a 100-char comma list):
+**Search terms / keywords** (Edge allows up to 7):
 
 > job tracker, job application, application tracker, career tracker, job search organizer, follow-up reminder, kanban
 
@@ -66,7 +66,6 @@ LOCAL-FIRST, PRIVATE BY DESIGN
 | Chrome Web Store | Productivity |
 | Edge Add-ons | Productivity |
 | Firefox Add-ons | Productivity |
-| Mac App Store | Business |
 
 **Language:** English
 
@@ -86,7 +85,7 @@ LOCAL-FIRST, PRIVATE BY DESIGN
 | `alarms` | Schedules follow-up reminder alarms so notifications fire at the right time, even when the extension is not open. |
 | `notifications` | Shows local browser notifications when a follow-up reminder is due. The user can disable these in Settings at any time. |
 | `contextMenus` | Adds "Save to Job Tracker" and "Save selection as Job Tracker Snippet" to the right-click menu, so the user can save jobs without opening the popup. |
-| `scripting` / `activeTab` | Injects the floating save pill on job pages so users can capture applications in context. Only runs when the user invokes it. |
+| `activeTab` | Injects the floating save pill on job pages so users can capture applications in context. Only runs when the user invokes it. |
 | Host permissions (job sites) | Reads publicly visible job details (title, company, salary, location) from supported job boards so the capture form can be prefilled. The extension only accesses job sites the user visits; it does not read browsing history or other tabs. |
 
 **Remote code:** No, I am not using remote code. (All JavaScript is included in the package.)
@@ -131,19 +130,6 @@ Same text as Chrome. Extra fields:
 - **Screenshots (1280×800):** `images/screenshot-*.png`
 - **Privacy policy:** required because of the host permissions; use https://gist.github.com/Deityhub/f6d804e5461730f5229e0762cb9e14b1
 - **Notes for certification:** same as the Firefox reviewer notes above.
-
----
-
-## Mac App Store (Safari)
-
-| Field | Text |
-|---|---|
-| Subtitle (≤30) | Track your job applications |
-| Promotional text (≤170) | Save jobs with one click, track them on a Kanban board, and get follow-up reminders. Everything stays in your browser. |
-| Keywords (≤100) | job,tracker,application,career,recruiting,followup,reminder,kanban,organizer |
-| Description | the full description above, plus a first line: "After installing, enable JobTracker in Safari > Settings > Extensions." |
-| App privacy | Data Not Collected |
-| Screenshots | `images/screenshot-*.png` (1280×800 is an accepted Mac size) |
 
 ---
 
