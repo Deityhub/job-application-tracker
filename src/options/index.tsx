@@ -12,6 +12,7 @@ import React, {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import {
   STATUS_CONFIG,
   STATUS_ORDER,
@@ -223,6 +224,7 @@ const OptionsApp: React.FC = () => {
   const dialogSearchInputRef = useRef<HTMLInputElement | null>(null);
   const dialogResultsRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const reminderDialogInputRef = useRef<HTMLInputElement | null>(null);
 
   // Quick Search Dialog (Cmd/Ctrl+K) state
   const [searchDialogOpen, setSearchDialogOpen] = useState<boolean>(false);
@@ -804,10 +806,30 @@ const OptionsApp: React.FC = () => {
     showToast("Reminder updated");
   };
 
-  const handleCancelEditReminder = () => {
+  const handleCancelEditReminder = useCallback(() => {
     setEditingReminderId(null);
     setReminderDraft({});
-  };
+  }, []);
+
+  // Reminder dialog keyboard handling (ESC to close)
+  useEffect(() => {
+    if (!isAddReminderOpen && editingReminderId === null) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (editingReminderId !== null) {
+          handleCancelEditReminder();
+        } else {
+          setIsAddReminderOpen(false);
+          setReminderDraft({});
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isAddReminderOpen, editingReminderId, handleCancelEditReminder]);
 
   const handleDeleteReminder = async (reminderId: string) => {
     const target = reminders.find((r) => r.id === reminderId);
@@ -1186,7 +1208,8 @@ const OptionsApp: React.FC = () => {
   );
 
   const notificationItemCount = useMemo(() => {
-    const reminderCount = reminders.filter((r) => !r.dismissed).length;
+    // Show all notifications (including dismissed and past) until explicitly deleted
+    const reminderCount = reminders.length;
     const followupCount = jobs.filter(
       (j) => j.followUpDate && !Number.isNaN(new Date(j.followUpDate).getTime())
     ).length;
@@ -1207,7 +1230,7 @@ const OptionsApp: React.FC = () => {
     };
     const groups = new Map<string, NotificationEntry[]>();
 
-    // Add reminders
+    // Add reminders (including dismissed ones)
     for (const reminder of reminders) {
       const job = reminder.jobId ? jobs.find((j) => j.id === reminder.jobId) : undefined;
       const company = job?.company ?? "General";
@@ -1219,7 +1242,7 @@ const OptionsApp: React.FC = () => {
       });
     }
 
-    // Add jobs with followUpDate
+    // Add jobs with followUpDate (including past ones)
     for (const job of jobs) {
       if (!job.followUpDate || Number.isNaN(new Date(job.followUpDate).getTime()))
         continue;
@@ -1232,7 +1255,7 @@ const OptionsApp: React.FC = () => {
       });
     }
 
-    // Add jobs with interviewDate
+    // Add jobs with interviewDate (including past ones)
     for (const job of jobs) {
       if (!job.interviewDate || Number.isNaN(new Date(job.interviewDate).getTime()))
         continue;
@@ -2156,140 +2179,192 @@ const OptionsApp: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  {/* Add / Edit Reminder Form */}
+                  {/* Add / Edit Reminder Modal Dialog */}
                   {isAddReminderOpen || editingReminderId !== null ? (
-                    <form
-                      className="options-add-drawer jt-reminder-form"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (editingReminderId) {
-                          handleSaveEditReminder();
-                        } else {
-                          handleCreateReminder(e);
-                        }
-                      }}
-                    >
-                      <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-reminder-job">
-                          Linked Job
-                        </label>
-                        <select
-                          id="jt-reminder-job"
-                          className="jt-select"
-                          value={
-                            (editingReminderId
-                              ? reminders.find((r) => r.id === editingReminderId)
-                              ?.jobId
-                              : reminderDraft.jobId) ?? ""
+                    createPortal(
+                      <>
+                      <div
+                        className="reminder-dialog-backdrop is-open"
+                        onClick={() => {
+                          if (editingReminderId !== null) {
+                            handleCancelEditReminder();
+                          } else {
+                            setIsAddReminderOpen(false);
+                            setReminderDraft({});
                           }
-                          onChange={(e) =>
-                            setReminderDraft((prev) => ({
-                              ...prev,
-                              jobId: e.target.value || undefined,
-                            }))
-                          }
+                        }}
+                        role="presentation"
+                      />
+                      <aside
+                        className="reminder-dialog-panel"
+                        id="reminder-dialog-panel"
+                        aria-modal="true"
+                        aria-labelledby="reminder-dialog-title"
+                      >
+                        <div className="reminder-dialog-header">
+                          <span className="reminder-dialog-title" id="reminder-dialog-title">
+                            {editingReminderId ? "Edit Reminder" : "Create Reminder"}
+                          </span>
+                          <button
+                            type="button"
+                            className="reminder-dialog-close"
+                            title="Close (Esc)"
+                            aria-label="Close reminder dialog"
+                            onClick={() => {
+                              if (editingReminderId !== null) {
+                                handleCancelEditReminder();
+                              } else {
+                                setIsAddReminderOpen(false);
+                                setReminderDraft({});
+                              }
+                            }}
+                          >
+                            <XIcon size={16} strokeWidth={2} />
+                          </button>
+                        </div>
+                        <form
+                          className="reminder-dialog-form"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (editingReminderId) {
+                              handleSaveEditReminder();
+                            } else {
+                              handleCreateReminder(e);
+                            }
+                          }}
                         >
-                          <option value="">General (no linked job)</option>
-                          {jobs
-                            .slice()
-                            .sort((a, b) =>
-                              a.company.localeCompare(b.company)
-                            )
-                            .map((job) => (
-                              <option key={job.id} value={job.id}>
-                                {job.company} — {job.position}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                      <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-reminder-type">
-                          Type
-                        </label>
-                        <select
-                          id="jt-reminder-type"
-                          className="jt-select"
-                          value={
-                            (editingReminderId
-                              ? reminders.find((r) => r.id === editingReminderId)
-                              ?.type
-                              : reminderDraft.type) || "followup"
-                          }
-                          onChange={(e) =>
-                            setReminderDraft((prev) => ({
-                              ...prev,
-                              type: e.target.value as Reminder["type"],
-                            }))
-                          }
-                        >
-                          <option value="followup">Follow-up</option>
-                          <option value="interview">Interview</option>
-                          <option value="custom">Custom</option>
-                        </select>
-                      </div>
-                      <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-reminder-message">
-                          Message
-                        </label>
-                        <input
-                          id="jt-reminder-message"
-                          className="jt-input"
-                          placeholder="e.g. Follow up after screening call"
-                          value={
-                            (editingReminderId
-                              ? reminders.find((r) => r.id === editingReminderId)
-                              ?.message
-                              : reminderDraft.message) || ""
-                          }
-                          onChange={(e) =>
-                            setReminderDraft((prev) => ({
-                              ...prev,
-                              message: e.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                      <div className="jt-field">
-                        <label className="jt-label" htmlFor="jt-reminder-date">
-                          Date & Time
-                        </label>
-                        <DateTimePicker
-                          id="jt-reminder-date"
-                          value={
-                            (editingReminderId
-                              ? reminders.find((r) => r.id === editingReminderId)
-                              ?.date
-                              : reminderDraft.date) || undefined
-                          }
-                          onChange={(value) =>
-                            setReminderDraft((prev) => ({
-                              ...prev,
-                              date: value,
-                            }))
-                          }
-                          placeholder="Select date & time"
-                        />
-                      </div>
-                      <div style={{ display: "flex", gap: "8px", marginTop: 8 }}>
-                        <button
-                          type="submit"
-                          className="jt-btn jt-btn--primary"
-                        >
-                          {editingReminderId ? "Save Changes" : "Create Reminder"}
-                        </button>
-                        <button
-                          type="button"
-                          className="jt-btn jt-btn--ghost"
-                          onClick={
-                            editingReminderId
-                              ? handleCancelEditReminder
-                              : () => setIsAddReminderOpen(false)
-                          }
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
+                          <div className="reminder-dialog-body">
+                            <div className="jt-field">
+                              <label className="jt-label" htmlFor="jt-reminder-job">
+                                Linked Job
+                              </label>
+                              <select
+                                id="jt-reminder-job"
+                                className="jt-select"
+                                value={
+                                  (editingReminderId
+                                    ? reminders.find((r) => r.id === editingReminderId)
+                                    ?.jobId
+                                    : reminderDraft.jobId) ?? ""
+                                }
+                                onChange={(e) =>
+                                  setReminderDraft((prev) => ({
+                                    ...prev,
+                                    jobId: e.target.value || undefined,
+                                  }))
+                                }
+                              >
+                                <option value="">General (no linked job)</option>
+                                {jobs
+                                  .slice()
+                                  .sort((a, b) =>
+                                    a.company.localeCompare(b.company)
+                                  )
+                                  .map((job) => (
+                                    <option key={job.id} value={job.id}>
+                                      {job.company} — {job.position}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                            <div className="jt-field">
+                              <label className="jt-label" htmlFor="jt-reminder-type">
+                                Type
+                              </label>
+                              <select
+                                id="jt-reminder-type"
+                                className="jt-select"
+                                value={
+                                  (editingReminderId
+                                    ? reminders.find((r) => r.id === editingReminderId)
+                                    ?.type
+                                    : reminderDraft.type) || "followup"
+                                }
+                                onChange={(e) =>
+                                  setReminderDraft((prev) => ({
+                                    ...prev,
+                                    type: e.target.value as Reminder["type"],
+                                  }))
+                                }
+                              >
+                                <option value="followup">Follow-up</option>
+                                <option value="interview">Interview</option>
+                                <option value="custom">Custom</option>
+                              </select>
+                            </div>
+                            <div className="jt-field">
+                              <label className="jt-label" htmlFor="jt-reminder-message">
+                                Message
+                              </label>
+                              <input
+                                id="jt-reminder-message"
+                                ref={reminderDialogInputRef}
+                                className="jt-input"
+                                placeholder="e.g. Follow up after screening call"
+                                value={
+                                  (editingReminderId
+                                    ? reminders.find((r) => r.id === editingReminderId)
+                                    ?.message
+                                    : reminderDraft.message) || ""
+                                }
+                                onChange={(e) =>
+                                  setReminderDraft((prev) => ({
+                                    ...prev,
+                                    message: e.target.value,
+                                  }))
+                                }
+                                autoFocus
+                              />
+                            </div>
+                            <div className="jt-field">
+                              <label className="jt-label" htmlFor="jt-reminder-date">
+                                Date & Time
+                              </label>
+                              <DateTimePicker
+                                id="jt-reminder-date"
+                                value={
+                                  (editingReminderId
+                                    ? reminders.find((r) => r.id === editingReminderId)
+                                    ?.date
+                                    : reminderDraft.date) || undefined
+                                }
+                                onChange={(value) =>
+                                  setReminderDraft((prev) => ({
+                                    ...prev,
+                                    date: value,
+                                  }))
+                                }
+                                placeholder="Select date & time"
+                              />
+                            </div>
+                          </div>
+                          <div className="reminder-dialog-footer">
+                            <button
+                              type="submit"
+                              className="jt-btn jt-btn--primary"
+                            >
+                              {editingReminderId ? "Save Changes" : "Create Reminder"}
+                            </button>
+                            <button
+                              type="button"
+                              className="jt-btn jt-btn--ghost"
+                              onClick={() => {
+                                if (editingReminderId !== null) {
+                                  handleCancelEditReminder();
+                                } else {
+                                  setIsAddReminderOpen(false);
+                                  setReminderDraft({});
+                                }
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      </aside>
+                    </>,
+                    document.body,
+                  )
                   ) : null}
 
                   <div className="jt-reminder-groups">
