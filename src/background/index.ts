@@ -161,12 +161,12 @@ async function handleContextMenuSave(
       updatedDate: today,
       timeline: snippetText
         ? [
+            ...(existing.timeline || []),
             {
               id: `tl-${Date.now()}`,
               label: "Clipped job spec snippet",
               date: today,
             },
-            ...(existing.timeline || []),
           ]
         : existing.timeline,
     };

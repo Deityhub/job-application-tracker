@@ -1,6 +1,6 @@
 {
   "name": "job-application-tracker",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Track job applications across job sites",
   "type": "module",
   "scripts": {

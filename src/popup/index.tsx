@@ -18,6 +18,7 @@ import {
   type JobApplication,
   type JobStatus,
   type JobSource,
+  type TimelineEvent,
 } from "@shared/types";
 import type { Reminder } from "@shared/storage";
 import { formatDate, formatDateTime } from "@shared/utils";
@@ -475,12 +476,24 @@ const PopupApp: React.FC = () => {
     showToast(`Saved ${newEntry.company} — ${newEntry.position}`);
   };
 
-  // Update status of an already-tracked job
+  // Update status of an already-tracked job and record the stage change in the timeline
   const handleUpdateStatus = async (jobId: string, nextStatus: JobStatus) => {
     const now = formatTodayISO();
-    const updated = jobs.map((j) =>
-      j.id === jobId ? { ...j, status: nextStatus, updatedDate: now } : j
-    );
+    const timelineEntry: TimelineEvent = {
+      id: `tl-${Date.now()}-${nextStatus}`,
+      label: `Stage changed to ${STATUS_CONFIG[nextStatus].label}`,
+      date: now,
+    };
+    const updated = jobs.map((j) => {
+      if (j.id !== jobId) return j;
+      const existingTimeline = j.timeline ?? [];
+      return {
+        ...j,
+        status: nextStatus,
+        updatedDate: now,
+        timeline: [...existingTimeline, timelineEntry], // appended; UI sorts ascending on render
+      };
+    });
     await persistJobs(updated);
     showToast(`Stage updated to ${STATUS_CONFIG[nextStatus].label}`);
   };
