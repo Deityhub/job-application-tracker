@@ -43,6 +43,7 @@ import {
   generateId,
   isOverdue as isOverdueUtil,
   isDueSoon as isDueSoonUtil,
+  multiSort,
 } from "@shared/utils";
 import {
   Layout,
@@ -106,11 +107,9 @@ function formatTodayISO(): string {
   return new Date().toISOString();
 }
 
-/** ISO datetime string (YYYY-MM-DDTHH:mm) for datetime-local inputs, in local time. */
+/** Full ISO datetime string with milliseconds (YYYY-MM-DDTHH:mm:ss.sssZ). */
 function formatNowISO(): string {
-  const now = new Date();
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return new Date().toISOString();
 }
 
 /** Extract YYYY-MM-DD from an ISO datetime string for <input type="date">. */
@@ -4442,20 +4441,23 @@ const OptionsApp: React.FC = () => {
                     <span className="jt-label">Activity Timeline</span>
                     <div className="jt-timeline">
                       {(
-                        selectedJob.timeline || [
-                          {
-                            id: `tl-curr-${selectedJob.id}`,
-                            label: `Current stage: ${STATUS_CONFIG[selectedJob.status].label}`,
-                            date:
-                              selectedJob.updatedDate ||
-                              selectedJob.appliedDate,
-                          },
-                          {
-                            id: `tl-saved-${selectedJob.id}`,
-                            label: "Saved to Job Tracker",
-                            date: selectedJob.appliedDate,
-                          },
-                        ]
+                        multiSort(
+                          selectedJob.timeline || [
+                            {
+                              id: `tl-curr-${selectedJob.id}`,
+                              label: `Current stage: ${STATUS_CONFIG[selectedJob.status].label}`,
+                              date:
+                                selectedJob.updatedDate ||
+                                selectedJob.appliedDate,
+                            },
+                            {
+                              id: `tl-saved-${selectedJob.id}`,
+                              label: "Saved to Job Tracker",
+                              date: selectedJob.appliedDate,
+                            },
+                          ],
+                          [{ key: "date", order: "asc" } as const]
+                        )
                       ).map((ev) => (
                         <div key={ev.id} className="jt-timeline-item">
                           <div
