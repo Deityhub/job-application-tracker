@@ -674,12 +674,12 @@ const OptionsApp: React.FC = () => {
         status: nextStatus,
         updatedDate: today,
         timeline: [
+          ...existingTimeline,
           {
             id: `tl-${Date.now()}`,
             label: `Moved to ${STATUS_CONFIG[nextStatus].label}`,
             date: now,
           },
-          ...existingTimeline,
         ],
       };
     });
