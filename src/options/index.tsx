@@ -1185,6 +1185,8 @@ const OptionsApp: React.FC = () => {
     const target = jobs.find((j) => j.id === jobId);
     const remaining = jobs.filter((j) => j.id !== jobId);
     await persistJobs(remaining);
+    // Also delete any reminders associated with this job
+    await reminderStorage.deleteByJobId(jobId);
     setConfirmDeleteId(null);
     if (selectedJobId === jobId) {
       setSelectedJobIdWithUrl(null);
