@@ -125,6 +125,61 @@ function isoToDatetimeLocal(iso: string | undefined): string {
   return iso.slice(0, 16);
 }
 
+/** Render text content preserving newlines (converts \n to <br>). */
+function renderNotes(text: string | undefined): JSX.Element | null {
+  if (!text) return null;
+  const lines = text.split("\n");
+  return (
+    <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+      {lines.map((line, i) => (
+        <React.Fragment key={i}>
+          {line}
+          {i < lines.length - 1 && <br />}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** Render locationOrLink: URLs become clickable "Interview link" anchors,
+ *  non-URL text is rendered alongside. Prevents long URLs from overflowing. */
+function renderInterviewLinks(locationOrLink: string | undefined): JSX.Element | null {
+  if (!locationOrLink) return null;
+  const urlRegex = /https?:\/\/[^\s]+/g;
+  const urlTestRegex = /^https?:\/\/[^\s]+$/;
+  const parts = locationOrLink.split(urlRegex);
+  return (
+    <span
+      style={{
+        whiteSpace: "pre-wrap",
+        wordBreak: "break-word",
+      }}
+    >
+      {parts.map((part, i) => {
+        const isUrl = urlTestRegex.test(part);
+        if (isUrl) {
+          return (
+            <a
+              key={`url-${i}`}
+              href={part}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                color: "var(--accent-primary)",
+                textDecoration: "underline",
+                wordBreak: "break-all",
+              }}
+            >
+              Interview link
+            </a>
+          );
+        }
+        return <span key={`text-${i}`}>{part}</span>;
+      })}
+    </span>
+  );
+}
+
 const DOC_DEFAULT = {
   type: "resume" as DocumentType,
 }
