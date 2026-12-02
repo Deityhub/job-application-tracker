@@ -125,6 +125,61 @@ function isoToDatetimeLocal(iso: string | undefined): string {
   return iso.slice(0, 16);
 }
 
+/** Render text content preserving newlines (converts \n to <br>). */
+function renderNotes(text: string | undefined): JSX.Element | null {
+  if (!text) return null;
+  const lines = text.split("\n");
+  return (
+    <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+      {lines.map((line, i) => (
+        <React.Fragment key={i}>
+          {line}
+          {i < lines.length - 1 && <br />}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** Render locationOrLink: URLs become clickable "Interview link" anchors,
+ *  non-URL text is rendered alongside. Prevents long URLs from overflowing. */
+function renderInterviewLinks(locationOrLink: string | undefined): JSX.Element | null {
+  if (!locationOrLink) return null;
+  const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+)/g;
+  const urlTestRegex = /^(https?:\/\/[^\s]+|www\.[^\s]+)$/;
+  const parts = locationOrLink.split(urlRegex);
+  return (
+    <span
+      style={{
+        whiteSpace: "pre-wrap",
+        wordBreak: "break-word",
+      }}
+    >
+      {parts.map((part, i) => {
+        const isUrl = urlTestRegex.test(part);
+        if (isUrl) {
+          return (
+            <a
+              key={`url-${i}`}
+              href={part}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                color: "var(--accent-primary)",
+                textDecoration: "underline",
+                wordBreak: "break-all",
+              }}
+            >
+              Interview link
+            </a>
+          );
+        }
+        return <span key={`text-${i}`}>{part}</span>;
+      })}
+    </span>
+  );
+}
+
 const DOC_DEFAULT = {
   type: "resume" as DocumentType,
 }
@@ -204,6 +259,9 @@ const OptionsApp: React.FC = () => {
   const [editDocuments, setEditDocuments] = useState<JobDocument[]>([]);
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editInterviewDraft, setEditInterviewDraft] = useState<
+    Partial<InterviewEvent>
+  >({});
+  const [addInterviewDraft, setAddInterviewDraft] = useState<
     Partial<InterviewEvent>
   >({});
   const [editDocumentDraft, setEditDocumentDraft] = useState<
@@ -959,20 +1017,20 @@ const OptionsApp: React.FC = () => {
 
   // Interview Management
   const handleAddInterview = async () => {
-    const title = editInterviewDraft.title;
-    const date = editInterviewDraft.date;
+    const title = addInterviewDraft.title;
+    const date = addInterviewDraft.date;
     if (!title || !date) return;
     const newInterview: InterviewEvent = {
       id: `int-${Date.now()}`,
       title,
       date,
-      durationMinutes: editInterviewDraft.durationMinutes,
-      locationOrLink: editInterviewDraft.locationOrLink,
-      interviewer: editInterviewDraft.interviewer,
-      notes: editInterviewDraft.notes,
+      durationMinutes: addInterviewDraft.durationMinutes,
+      locationOrLink: addInterviewDraft.locationOrLink,
+      interviewer: addInterviewDraft.interviewer,
+      notes: addInterviewDraft.notes,
     };
     setEditInterviews((prev) => [...prev, newInterview]);
-    setEditInterviewDraft({});
+    setAddInterviewDraft({});
   };
 
   const handleEditInterview = (interview: InterviewEvent) => {
@@ -982,13 +1040,12 @@ const OptionsApp: React.FC = () => {
       date: interview.date,
       durationMinutes: interview.durationMinutes,
       locationOrLink: interview.locationOrLink,
-      interviewer: editInterviewDraft.interviewer,
-      notes: editInterviewDraft.notes,
+      interviewer: interview.interviewer,
+      notes: interview.notes,
     });
   };
 
-  const handleUpdateInterview = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleUpdateInterview = async () => {
     const title = editInterviewDraft.title;
     const date = editInterviewDraft.date;
     if (!editingInterviewId || !title || !date) return;
@@ -3116,7 +3173,7 @@ const OptionsApp: React.FC = () => {
                           }}
                         >
                           {editingInterviewId === interview.id ? (
-                            <form onSubmit={handleUpdateInterview}>
+                            <div>
                               <div
                                 style={{
                                   display: "grid",
@@ -3301,8 +3358,9 @@ const OptionsApp: React.FC = () => {
                               </div>
                               <div style={{ display: "flex", gap: "6px" }}>
                                 <button
-                                  type="submit"
+                                  type="button"
                                   className="jt-btn jt-btn--primary jt-btn--sm"
+                                  onClick={handleUpdateInterview}
                                 >
                                   Save
                                 </button>
@@ -3314,7 +3372,7 @@ const OptionsApp: React.FC = () => {
                                   Cancel
                                 </button>
                               </div>
-                            </form>
+                            </div>
                           ) : (
                             <>
                               <div
@@ -3388,7 +3446,8 @@ const OptionsApp: React.FC = () => {
                                     color: "var(--text-secondary)",
                                   }}
                                 >
-                                  Location: {interview.locationOrLink}
+                                  <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Interview link:</span>{" "}
+                                  {renderInterviewLinks(interview.locationOrLink)}
                                 </div>
                               )}
                               {interview.durationMinutes && (
@@ -3413,7 +3472,7 @@ const OptionsApp: React.FC = () => {
                                     color: "var(--text-secondary)",
                                   }}
                                 >
-                                  {interview.notes}
+                                  {renderNotes(interview.notes)}
                                 </div>
                               )}
                             </>
@@ -3454,10 +3513,10 @@ const OptionsApp: React.FC = () => {
                               id="jt-new-int-title"
                               className="jt-input"
                               placeholder="Technical Screen"
-                              value={editInterviewDraft.title || ""}
+                              value={addInterviewDraft.title || ""}
                               onChange={(e) =>
-                                setEditInterviewDraft({
-                                  ...editInterviewDraft,
+                                setAddInterviewDraft({
+                                  ...addInterviewDraft,
                                   title: e.target.value,
                                 })
                               }
@@ -3467,10 +3526,10 @@ const OptionsApp: React.FC = () => {
                           <div className="jt-field" style={{ marginBottom: 0 }}>
                             <DateTimePicker
                               id="jt-new-int-date"
-                              value={editInterviewDraft.date || ""}
+                              value={addInterviewDraft.date || ""}
                               onChange={(v) =>
-                                setEditInterviewDraft({
-                                  ...editInterviewDraft,
+                                setAddInterviewDraft({
+                                  ...addInterviewDraft,
                                   date: v,
                                 })
                               }
@@ -3499,10 +3558,10 @@ const OptionsApp: React.FC = () => {
                               type="number"
                               className="jt-input"
                               placeholder="60"
-                              value={editInterviewDraft.durationMinutes || ""}
+                              value={addInterviewDraft.durationMinutes || ""}
                               onChange={(e) =>
-                                setEditInterviewDraft({
-                                  ...editInterviewDraft,
+                                setAddInterviewDraft({
+                                  ...addInterviewDraft,
                                   durationMinutes:
                                     parseInt(e.target.value) || undefined,
                                 })
@@ -3520,10 +3579,10 @@ const OptionsApp: React.FC = () => {
                               id="jt-new-int-interviewer"
                               className="jt-input"
                               placeholder="Name"
-                              value={editInterviewDraft.interviewer || ""}
+                              value={addInterviewDraft.interviewer || ""}
                               onChange={(e) =>
-                                setEditInterviewDraft({
-                                  ...editInterviewDraft,
+                                setAddInterviewDraft({
+                                  ...addInterviewDraft,
                                   interviewer: e.target.value,
                                 })
                               }
@@ -3549,10 +3608,10 @@ const OptionsApp: React.FC = () => {
                               id="jt-new-int-location"
                               className="jt-input"
                               placeholder="Office address or video call link"
-                              value={editInterviewDraft.locationOrLink || ""}
+                              value={addInterviewDraft.locationOrLink || ""}
                               onChange={(e) =>
-                                setEditInterviewDraft({
-                                  ...editInterviewDraft,
+                                setAddInterviewDraft({
+                                  ...addInterviewDraft,
                                   locationOrLink: e.target.value,
                                 })
                               }
@@ -3573,10 +3632,10 @@ const OptionsApp: React.FC = () => {
                             id="jt-new-int-notes"
                             className="jt-textarea"
                             style={{ minHeight: "60px" }}
-                            value={editInterviewDraft.notes || ""}
+                            value={addInterviewDraft.notes || ""}
                             onChange={(e) =>
-                              setEditInterviewDraft({
-                                ...editInterviewDraft,
+                              setAddInterviewDraft({
+                                ...addInterviewDraft,
                                 notes: e.target.value,
                               })
                             }
@@ -4269,7 +4328,8 @@ const OptionsApp: React.FC = () => {
                                   color: "var(--text-secondary)",
                                 }}
                               >
-                                Location: {interview.locationOrLink}
+                                <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Interview link:</span>{" "}
+                                {renderInterviewLinks(interview.locationOrLink)}
                               </div>
                             )}
                             {interview.durationMinutes && (
@@ -4294,7 +4354,7 @@ const OptionsApp: React.FC = () => {
                                   color: "var(--text-secondary)",
                                 }}
                               >
-                                {interview.notes}
+                                {renderNotes(interview.notes)}
                               </div>
                             )}
                           </div>
