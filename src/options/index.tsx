@@ -3469,7 +3469,7 @@ const OptionsApp: React.FC = () => {
                                     color: "var(--text-secondary)",
                                   }}
                                 >
-                                  {interview.notes}
+                                  {renderNotes(interview.notes)}
                                 </div>
                               )}
                             </>
@@ -4351,7 +4351,7 @@ const OptionsApp: React.FC = () => {
                                   color: "var(--text-secondary)",
                                 }}
                               >
-                                {interview.notes}
+                                {renderNotes(interview.notes)}
                               </div>
                             )}
                           </div>
