@@ -379,6 +379,12 @@ export const reminderStorage = {
     await storageSet(STORAGE_KEYS.REMINDERS, filtered);
   },
 
+  async deleteByJobId(jobId: string): Promise<void> {
+    const reminders = await this.getAll();
+    const filtered = reminders.filter((r) => r.jobId !== jobId);
+    await storageSet(STORAGE_KEYS.REMINDERS, filtered);
+  },
+
   async dismiss(id: string): Promise<void> {
     const reminders = await this.getAll();
     const reminder = reminders.find((r) => r.id === id);
