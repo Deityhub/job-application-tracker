@@ -3443,7 +3443,8 @@ const OptionsApp: React.FC = () => {
                                     color: "var(--text-secondary)",
                                   }}
                                 >
-                                  Location: {interview.locationOrLink}
+                                  <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Interview link:</span>{" "}
+                                  {renderInterviewLinks(interview.locationOrLink)}
                                 </div>
                               )}
                               {interview.durationMinutes && (
@@ -4324,7 +4325,8 @@ const OptionsApp: React.FC = () => {
                                   color: "var(--text-secondary)",
                                 }}
                               >
-                                Location: {interview.locationOrLink}
+                                <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Interview link:</span>{" "}
+                                {renderInterviewLinks(interview.locationOrLink)}
                               </div>
                             )}
                             {interview.durationMinutes && (
