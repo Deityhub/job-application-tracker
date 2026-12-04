@@ -8,7 +8,7 @@ A cross-browser (Chrome/Edge/Firefox) extension to track job applications across
 |---------|-------|--------|
 | Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/job-application-tracker/dafcikknpbfbdjkmlbjhmbnodbmfnmlf) | Published |
 | Edge | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/job-application-tracker/mmiflohocaiibjbfloejbcbfkamaifpa) | Published |
-| Firefox | — | Pending approval |
+| Firefox | [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/job-application-trackerdeityhu/) | Published |
 
 ## Features
 
@@ -90,7 +90,7 @@ cd dist/firefox && zip -r ../job-tracker-firefox.zip .
 Upload the corresponding ZIP to each store's developer dashboard:
 - Chrome Web Store: https://chromewebstore.google.com/detail/job-application-tracker/dafcikknpbfbdjkmlbjhmbnodbmfnmlf
 - Edge Add-ons: https://microsoftedge.microsoft.com/addons/detail/job-application-tracker/mmiflohocaiibjbfloejbcbfkamaifpa
-- Firefox Add-ons: pending approval
+- Firefox Add-ons: https://addons.mozilla.org/en-US/firefox/addon/job-application-trackerdeityhu/
 
 ## Browser Compatibility
 
