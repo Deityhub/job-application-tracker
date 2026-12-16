@@ -148,6 +148,10 @@ export interface Reminder {
   message: string;
   dismissed: boolean;
   snoozedUntil?: string; // ISO datetime when a snoozed reminder should re-fire
+  /** Set on auto-managed reminders created for a job's scheduled interview. */
+  interviewId?: string;
+  /** Which of the two auto-managed interview reminders this is. */
+  interviewAlert?: "advance" | "start";
 }
 
 export interface Settings {
@@ -156,6 +160,8 @@ export interface Settings {
   theme: "light" | "dark" | "system";
   compactView: boolean;
   showNotifications: boolean;
+  /** Minutes before a scheduled interview to fire an advance reminder. 0 disables it. */
+  interviewReminderLeadMinutes: number;
 }
 
 // Status configuration for UI

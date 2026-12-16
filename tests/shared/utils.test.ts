@@ -30,6 +30,7 @@ import {
   deepClone,
   groupBy,
   multiSort,
+  searchJobs,
 } from '@shared/utils';
 import type {
   JobApplication,
@@ -330,5 +331,70 @@ describe('extractDomain', () => {
   it('extracts domain without www', () => {
     expect(extractDomain('https://www.linkedin.com/jobs')).toBe('linkedin.com');
     expect(extractDomain('not-a-url')).toBe('not-a-url');
+  });
+});
+
+describe('searchJobs', () => {
+  const jobs: JobApplication[] = [
+    {
+      id: 'job-a',
+      company: 'Scento',
+      position: 'Staff Full-Stack Engineer',
+      url: 'https://scento.example.com/roles/1',
+      status: 'interviewing',
+      updatedDate: '2026-05-01T09:00:00.000Z',
+      tags: ['remote'],
+    },
+    {
+      id: 'job-b',
+      company: 'Northwind',
+      position: 'Product Designer',
+      location: 'Berlin',
+      url: 'https://northwind.example.com/roles/2',
+      status: 'wishlist',
+      updatedDate: '2026-05-02T09:00:00.000Z',
+      notes: 'referred by Ana',
+    },
+    {
+      id: 'job-c',
+      company: 'Acme',
+      position: 'Support Lead',
+      url: 'https://acme.example.com/roles/3',
+      status: 'applied',
+      updatedDate: '2026-05-03T09:00:00.000Z',
+      snippet: 'must have Zendesk experience',
+    },
+  ];
+
+  it('returns nothing for an empty query', () => {
+    expect(searchJobs(jobs, '   ')).toHaveLength(0);
+  });
+
+  it('matches by company name', () => {
+    expect(searchJobs(jobs, 'north').map((j) => j.id)).toEqual(['job-b']);
+  });
+
+  it('matches by role title', () => {
+    expect(searchJobs(jobs, 'designer').map((j) => j.id)).toEqual(['job-b']);
+  });
+
+  it('matches by tag', () => {
+    expect(searchJobs(jobs, 'REMOTE').map((j) => j.id)).toEqual(['job-a']);
+  });
+
+  it('matches by location', () => {
+    expect(searchJobs(jobs, 'berlin').map((j) => j.id)).toEqual(['job-b']);
+  });
+
+  it('matches by notes', () => {
+    expect(searchJobs(jobs, 'ana').map((j) => j.id)).toEqual(['job-b']);
+  });
+
+  it('matches by snippet text', () => {
+    expect(searchJobs(jobs, 'zendesk').map((j) => j.id)).toEqual(['job-c']);
+  });
+
+  it('respects the result limit', () => {
+    expect(searchJobs(jobs, 'e', 1)).toHaveLength(1);
   });
 });

@@ -176,6 +176,27 @@ export function getJobInterviews(job: JobApplication): InterviewEvent[] {
   );
 }
 
+/** Free-text job search used by the popup's Recent tab (mirrors the
+ *  dashboard search fields: company, role, location, notes, snippet, tags). */
+export function searchJobs(
+  jobs: JobApplication[],
+  query: string,
+  limit = 30,
+): JobApplication[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return jobs
+    .filter((job) => {
+      if (job.company.toLowerCase().includes(q)) return true;
+      if (job.position.toLowerCase().includes(q)) return true;
+      if ((job.location || "").toLowerCase().includes(q)) return true;
+      if ((job.notes || "").toLowerCase().includes(q)) return true;
+      if ((job.snippet || "").toLowerCase().includes(q)) return true;
+      return (job.tags || []).some((tag) => tag.toLowerCase().includes(q));
+    })
+    .slice(0, limit);
+}
+
 export function getNextInterview(job: JobApplication): InterviewEvent | null {
   const all = getJobInterviews(job);
   if (all.length === 0) return null;
