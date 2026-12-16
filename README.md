@@ -15,9 +15,10 @@ A cross-browser (Chrome/Edge/Firefox) extension to track job applications across
 - **Kanban board** — 8-stage pipeline (Wishlist → Applied → Screening → Interviewing → Offer → Rejected → Withdrawn → Ghosted)
 - **Auto-detect** — Extract job data from LinkedIn, Indeed, Glassdoor, Wellfound, Lever, Greenhouse, Workday
 - **Rich job details** — Notes, contacts, salary, per-job currency, follow-up dates, tags, documents, interviews, timeline, checklist
-- **Smart reminders** — Follow-up and interview notifications
+- **Smart reminders** — Follow-up and interview notifications, plus an advance alert before each interview (configurable lead time, default 30 minutes)
 - **Export/Import** — CSV and JSON for backup/portability
 - **Local-first** — All data stored in `chrome.storage.local` (no cloud required)
+- **Popup job search** — Find any tracked job from the popup and edit it inline
 - **Keyboard shortcut** — Alt+J to open the popup
 - **Dark mode** — Light / Dark / System theme support
 
