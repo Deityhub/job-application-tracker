@@ -123,19 +123,6 @@ body {
   color: var(--text-secondary);
 }
 
-.popup-duplicate-role {
-  font-size: var(--text-base);
-  font-weight: 700;
-  line-height: var(--leading-tight);
-  color: var(--text-primary);
-}
-
-.popup-duplicate-company {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  margin-top: 2px;
-}
-
 .popup-duplicate-actions {
   display: flex;
   align-items: center;
@@ -150,6 +137,94 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.popup-recent-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup-recent-card--row {
+  cursor: default;
+  padding: 5px 8px 5px 6px;
+  gap: 4px;
+}
+
+.popup-recent-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 4px;
+  border: none;
+  border-radius: var(--radius-sm, var(--radius-md));
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-recent-select:hover {
+  background-color: var(--bg-hover);
+}
+
+.popup-search-field {
+  position: relative;
+}
+
+.popup-search-field .jt-input {
+  width: 100%;
+}
+
+.popup-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.popup-interview-row {
+  display: flex;
+  flex-direction: column;
+}
+
+.popup-interview-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+}
+
+.popup-interview-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.popup-interview-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+/* Read-only render of tracked interviews inside the editor */
+.popup-duplicate-card .popup-edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 420px) {
+  .popup-duplicate-card .popup-edit-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .popup-recent-card {

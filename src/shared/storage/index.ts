@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   compactView: false,
   showNotifications: true,
+  interviewReminderLeadMinutes: 30,
 };
 
 // Type for storage area
@@ -377,6 +378,11 @@ export const reminderStorage = {
     const reminders = await this.getAll();
     const filtered = reminders.filter((r) => r.id !== id);
     await storageSet(STORAGE_KEYS.REMINDERS, filtered);
+  },
+
+  // Replace the entire reminder list in one storage write
+  async replaceAll(reminders: Reminder[]): Promise<void> {
+    await storageSet(STORAGE_KEYS.REMINDERS, reminders);
   },
 
   async deleteByJobId(jobId: string): Promise<void> {

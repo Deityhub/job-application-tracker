@@ -15,6 +15,7 @@ store/source.zip
 *.swp
 *.swo
 ~*
+.kilo
 
 # OS
 .DS_Store
