@@ -19,12 +19,20 @@ import {
   type JobStatus,
   type JobSource,
   type TimelineEvent,
+  type InterviewEvent,
 } from "@shared/types";
 import type { Reminder } from "@shared/storage";
-import { formatDate, formatDateTime } from "@shared/utils";
-import { DateTimePicker } from "@shared/components";
+import { reminderStorage } from "@shared/storage";
+import { formatDate, formatDateTime, searchJobs } from "@shared/utils";
+import { DatePicker, DateTimePicker } from "@shared/components";
+import {
+  queueReminderWrite,
+  scheduleJobAlarms,
+  scheduleReminderAlarm,
+  syncInterviewReminders,
+} from "@shared/reminders";
 import "./styles.css";
-import { Sun, Moon, X as XIcon } from "@shared/icons";
+import { Sun, Moon, X as XIcon, Edit as EditIcon } from "@shared/icons";
 import {
   Currency,
   SUPPORTED_CURRENCIES,
@@ -214,6 +222,26 @@ const PopupApp: React.FC = () => {
   const [newDupCheckText, setNewDupCheckText] = useState("");
   const [newReminderDate, setNewReminderDate] = useState("");
 
+  // Interview reminder lead time (minutes before an interview)
+  const [reminderLeadMinutesSetting, setReminderLeadMinutesSetting] =
+    useState<number | undefined>(undefined);
+
+  // Search + inline editing state (Recent tab)
+  const [recentQuery, setRecentQuery] = useState("");
+  const [editorJobId, setEditorJobId] = useState<string | null>(null);
+  const [dupPosition, setDupPosition] = useState("");
+  const [dupCompany, setDupCompany] = useState("");
+  const [dupUrl, setDupUrl] = useState("");
+  const [dupAppliedDate, setDupAppliedDate] = useState("");
+  const [dupInterviewDate, setDupInterviewDate] = useState("");
+  const [dupSnippet, setDupSnippet] = useState("");
+  const [editInterviews, setEditInterviews] = useState<InterviewEvent[]>([]);
+  const [editInterviewDraft, setEditInterviewDraft] =
+    useState<Partial<InterviewEvent>>({});
+  const [editingInterviewId, setEditingInterviewId] = useState<string | null>(
+    null,
+  );
+
   // Non-blocking toast state
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -253,6 +281,12 @@ const PopupApp: React.FC = () => {
           ? allStorage.reminders
           : [];
         setReminders(rawReminders as Reminder[]);
+
+        setReminderLeadMinutesSetting(
+          (allStorage.settings?.interviewReminderLeadMinutes as
+            | number
+            | undefined) ?? undefined,
+        );
 
         const storedTheme = (allStorage.theme || allStorage.jt_theme) as
           | ThemeMode
@@ -340,37 +374,88 @@ const PopupApp: React.FC = () => {
     return jobs.find((j) => j.url && normalizeJobUrl(j.url) === target);
   }, [jobs, url]);
 
-  useEffect(() => {
-    if (existingJob) {
-      // Prefill duplicate view from existing job
-      setDuplicateNotes(existingJob.notes || "");
-      setDupLocation(existingJob.location || "");
-      setDupContactPerson(existingJob.contactPerson || "");
-      setDupContactEmail(existingJob.contactEmail || "");
-      setDupFollowUpDate(existingJob.followUpDate || "");
-      setDupTags(existingJob.tags || []);
-      setDupSource(existingJob.source || "manual");
-      setDupSalary(existingJob.salaryRange || "");
+  // Job selected for inline editing from the Recent tab's search results
+  const searchEditJob = useMemo(
+    () =>
+      editorJobId ? jobs.find((j) => j.id === editorJobId) ?? null : null,
+    [jobs, editorJobId]
+  );
 
-      // Reset capture-form-only fields when viewing an existing job
-      setLocation("");
-      setContactPerson("");
-      setContactEmail("");
-      setFollowUpDate("");
-      setSource("manual");
-      setTags([]);
-      setNewTag("");
-    } else {
-      // Reset duplicate view when no existing job (new capture)
-      setDuplicateNotes("");
-      setDupLocation("");
-      setDupContactPerson("");
-      setDupContactEmail("");
-      setDupFollowUpDate("");
-      setDupTags([]);
-      setDupSource("manual");
-      setDupSalary("");
+  /** The job the popup's inline editor is currently bound to. */
+  const editTargetJob = useMemo(
+    () => (activeTab === "recent" ? searchEditJob : existingJob) ?? null,
+    [activeTab, searchEditJob, existingJob]
+  );
+
+  // Search across every tracked job (recent list only shows the latest few)
+  const searchResults = useMemo(
+    () => searchJobs(jobs, recentQuery),
+    [jobs, recentQuery],
+  );
+
+  function hydrateEditorDrafts(job: JobApplication | null): void {
+    if (job) {
+      setDuplicateNotes(job.notes || "");
+      setDupLocation(job.location || "");
+      setDupContactPerson(job.contactPerson || "");
+      setDupContactEmail(job.contactEmail || "");
+      setDupFollowUpDate(job.followUpDate || "");
+      setDupTags(job.tags || []);
+      setDupSource(job.source || "manual");
+      setDupSalary(job.salaryRange || job.salary || "");
+      setDupPosition(job.position || "");
+      setDupCompany(job.company || "");
+      setDupUrl(job.url || "");
+      setDupAppliedDate(job.appliedDate ? job.appliedDate.slice(0, 10) : "");
+      setDupInterviewDate(job.interviewDate || "");
+      setDupSnippet(job.snippet || "");
+      setEditInterviews(job.interviews || []);
+      setEditingInterviewId(null);
+      setEditInterviewDraft({});
+      return;
     }
+    // Clear duplicate view when there is no job to edit
+    setDuplicateNotes("");
+    setDupLocation("");
+    setDupContactPerson("");
+    setDupContactEmail("");
+    setDupFollowUpDate("");
+    setDupTags([]);
+    setDupSource("manual");
+    setDupSalary("");
+    setDupPosition("");
+    setDupCompany("");
+    setDupUrl("");
+    setDupAppliedDate("");
+    setDupInterviewDate("");
+    setDupSnippet("");
+    setEditInterviews([]);
+    setEditingInterviewId(null);
+    setEditInterviewDraft({});
+  }
+
+  // Hydrate drafts when the inline editor switches to a different job
+  // (capture-page duplicate or search-selected job). Keyed on the job id so
+  // object-identity churn from persistJobs/storage writes does not wipe
+  // unsaved drafts.
+  const hydratedEditorJobIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const jobId = editTargetJob?.id ?? null;
+    if (jobId === hydratedEditorJobIdRef.current) return;
+    hydratedEditorJobIdRef.current = jobId;
+    hydrateEditorDrafts(editTargetJob);
+  }, [editTargetJob]);
+
+  // Reset capture-form-only fields when the page job is already tracked
+  useEffect(() => {
+    if (!existingJob) return;
+    setLocation("");
+    setContactPerson("");
+    setContactEmail("");
+    setFollowUpDate("");
+    setSource("manual");
+    setTags([]);
+    setNewTag("");
   }, [existingJob]);
 
   const persistJobs = useCallback(async (nextJobs: JobApplication[]) => {
@@ -380,8 +465,42 @@ const PopupApp: React.FC = () => {
 
   const persistReminders = useCallback(async (nextReminders: Reminder[]) => {
     setReminders(nextReminders);
-    await chrome.storage.local.set({ reminders: nextReminders });
+    // Serialized against interview-reminder syncs in this page so a
+    // whole-list write cannot interleave with a sync's read-modify-write.
+    await queueReminderWrite(() =>
+      chrome.storage.local.set({ reminders: nextReminders }),
+    );
   }, []);
+
+  /** Persist a per-job currency change immediately (there is no draft field). */
+  const updateJobCurrency = useCallback(
+    async (jobId: string, nextCurrency: Currency) => {
+      const now = formatTodayISO();
+      const updated = jobs.map((j) =>
+        j.id === jobId
+          ? {
+              ...j,
+              ...prepareSalaryForStorage({
+                salary: j.salaryRange || j.salary || "",
+                currency: nextCurrency,
+              }),
+              // Keep the currency even when no salary is set yet
+              currency: nextCurrency,
+              updatedDate: now,
+            }
+          : j
+      );
+      await persistJobs(updated);
+      showToast("Currency updated");
+    },
+    [jobs, persistJobs, showToast]
+  );
+
+  /** Configured minutes before an interview the advance reminder fires. */
+  const interviewReminderLeadMinutes = useMemo(() => {
+    const stored = reminderLeadMinutesSetting;
+    return typeof stored === "number" && !Number.isNaN(stored) ? stored : 30;
+  }, [reminderLeadMinutesSetting]);
 
   // Save a brand-new job application
   const handleSaveNewJob = async (
@@ -432,18 +551,9 @@ const PopupApp: React.FC = () => {
 
     await persistJobs([newEntry, ...jobs]);
 
-    // Schedule follow-up alarm directly so notifications fire reliably
-    if (followUpTimestamp) {
-      const due = new Date(followUpTimestamp).getTime();
-      const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-      try {
-        await chrome.alarms.create(`followup-${newEntry.id}`, {
-          delayInMinutes: mins <= 0 ? 0 : mins,
-        });
-      } catch (err) {
-        console.error("[JobTracker] Failed to schedule follow-up alarm:", err);
-      }
-    }
+    // Arm the follow-up / interview alarms directly so notifications fire
+    // reliably without relying solely on the background listener
+    await scheduleJobAlarms(newEntry);
 
     // Create a follow-up reminder when a follow-up date-time is set
     if (followUpTimestamp) {
@@ -460,17 +570,8 @@ const PopupApp: React.FC = () => {
       ];
       await persistReminders(nextReminders);
 
-      // Schedule reminder alarm directly
-      const reminder = nextReminders[0];
-      const due = new Date(reminder.date).getTime();
-      const rMins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-      try {
-        await chrome.alarms.create(`reminder-${reminder.id}`, {
-          delayInMinutes: rMins <= 0 ? 0 : rMins,
-        });
-      } catch (err) {
-        console.error("[JobTracker] Failed to schedule reminder alarm:", err);
-      }
+      // Arm the reminder alarm directly
+      await scheduleReminderAlarm(nextReminders[0]);
     }
 
     showToast(`Saved ${newEntry.company} — ${newEntry.position}`);
@@ -498,19 +599,32 @@ const PopupApp: React.FC = () => {
     showToast(`Stage updated to ${STATUS_CONFIG[nextStatus].label}`);
   };
 
-  // Save quick notes on an already-tracked job
-  const handleSaveDuplicateNotes = async () => {
-    if (!existingJob) return;
+  // Save every editable field of the job bound to the inline editor
+  const handleSaveEditedJob = async () => {
+    const job = editTargetJob;
+    if (!job) return;
     const now = formatTodayISO();
 
-    // Follow-up date is already an ISO datetime string from DateTimePicker
+    // Follow-up and interview dates are ISO datetime strings from DateTimePicker
     const followUpTimestamp = dupFollowUpDate || undefined;
+    const interviewTimestamp = dupInterviewDate || undefined;
+    // Applied date is a date-only string from DatePicker
+    const appliedTimestamp = dupAppliedDate
+      ? new Date(`${dupAppliedDate}T00:00:00`).toISOString()
+      : undefined;
 
     const updated = jobs.map((j) =>
-      j.id === existingJob.id
+      j.id === job.id
         ? {
             ...j,
-            notes: duplicateNotes.trim(),
+            position: dupPosition.trim() || j.position,
+            company: dupCompany.trim() || j.company,
+            url: dupUrl.trim() || undefined,
+            appliedDate: appliedTimestamp,
+            interviewDate: interviewTimestamp,
+            interviews: editInterviews,
+            snippet: dupSnippet.trim() || undefined,
+            notes: duplicateNotes.trim() || undefined,
             location: dupLocation.trim() || undefined,
             contactPerson: dupContactPerson.trim() || undefined,
             contactEmail: dupContactEmail.trim() || undefined,
@@ -519,51 +633,38 @@ const PopupApp: React.FC = () => {
             source: dupSource,
             ...prepareSalaryForStorage({
               salary: dupSalary.trim(),
-              currency: existingJob?.currency,
+              currency: job.currency,
             }),
+            timeline: [
+              ...(j.timeline ?? []),
+              {
+                id: `tl-${Date.now()}`,
+                label: "Updated in popup",
+                date: now,
+              },
+            ],
             updatedDate: now,
           }
         : j
     );
     await persistJobs(updated);
 
-    // Schedule follow-up alarm directly so notifications fire reliably
-    const updatedJob = updated.find((j) => j.id === existingJob!.id);
+    // Schedule follow-up / interview alarms directly so notifications fire
+    const updatedJob = updated.find((j) => j.id === job.id);
     if (updatedJob) {
-      if (followUpTimestamp) {
-        const due = new Date(followUpTimestamp).getTime();
-        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-        try {
-          await chrome.alarms.create(`followup-${existingJob.id}`, {
-            delayInMinutes: mins <= 0 ? 0 : mins,
-          });
-        } catch (err) {
-          console.error("[JobTracker] Failed to schedule follow-up alarm:", err);
-        }
-      } else {
-        try {
-          await chrome.alarms.clear(`followup-${existingJob.id}`);
-        } catch (err) {
-          console.error("[JobTracker] Failed to clear follow-up alarm:", err);
-        }
-      }
-      if (updatedJob.interviewDate) {
-        const due = new Date(updatedJob.interviewDate).getTime();
-        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-        try {
-          await chrome.alarms.create(`interview-${existingJob.id}`, {
-            delayInMinutes: mins <= 0 ? 0 : mins,
-          });
-        } catch (err) {
-          console.error("[JobTracker] Failed to schedule interview alarm:", err);
-        }
-      } else {
-        try {
-          await chrome.alarms.clear(`interview-${existingJob.id}`);
-        } catch (err) {
-          console.error("[JobTracker] Failed to clear interview alarm:", err);
-        }
-      }
+      await scheduleJobAlarms(updatedJob);
+    }
+
+    // Keep interview reminders (start + advance) in sync with the job
+    try {
+      await syncInterviewReminders({
+        jobId: job.id,
+        interviews: editInterviews,
+        leadMinutes: interviewReminderLeadMinutes,
+      });
+      setReminders(await reminderStorage.getAll());
+    } catch (err) {
+      console.error("[JobTracker] Failed to sync interview reminders:", err);
     }
 
     showToast("Details updated");
@@ -585,10 +686,10 @@ const PopupApp: React.FC = () => {
 
   // Checklist item management (bound to a job)
   const handleToggleDupChecklistItem = async (itemId: string) => {
-    if (!existingJob) return;
+    if (!editTargetJob) return;
     const now = formatTodayISO();
     const updated = jobs.map((j) => {
-      if (j.id !== existingJob.id) return j;
+      if (j.id !== editTargetJob.id) return j;
       const nextList = (j.checklist || []).map((item) =>
         item.id === itemId ? { ...item, done: !item.done } : item
       );
@@ -599,18 +700,18 @@ const PopupApp: React.FC = () => {
 
   const handleAddDupChecklistItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!existingJob) return;
+    if (!editTargetJob) return;
     const text = newDupCheckText.trim();
     if (!text) return;
     const now = formatTodayISO();
     const newItem = {
       id: `chk-${Date.now()}`,
-      jobId: existingJob.id,
+      jobId: editTargetJob.id,
       text,
       done: false,
     };
     const updated = jobs.map((j) => {
-      if (j.id !== existingJob.id) return j;
+      if (j.id !== editTargetJob.id) return j;
       return {
         ...j,
         checklist: [...(j.checklist || []), newItem],
@@ -623,9 +724,9 @@ const PopupApp: React.FC = () => {
   };
 
   const handleRemoveDupChecklistItem = (itemId: string) => {
-    if (!existingJob) return;
+    if (!editTargetJob) return;
     const updated = jobs.map((j) => {
-      if (j.id !== existingJob.id) return j;
+      if (j.id !== editTargetJob.id) return j;
       return {
         ...j,
         checklist: (j.checklist || []).filter((item) => item.id !== itemId),
@@ -635,6 +736,56 @@ const PopupApp: React.FC = () => {
     // but for remove we persist immediately
     void chrome.storage.local.set({ jobApplications: updated });
     void setJobs(updated);
+  };
+
+  // ==========================================================================
+  // Interview management (inline editor — mirrors the job page's capability)
+  // ==========================================================================
+  const handleAddInterview = () => {
+    const title = (editInterviewDraft.title || "").trim();
+    const date = editInterviewDraft.date;
+    if (!title || !date) return;
+    const newInterview: InterviewEvent = {
+      id: `int-${Date.now()}`,
+      title,
+      date,
+      durationMinutes: editInterviewDraft.durationMinutes,
+      locationOrLink: editInterviewDraft.locationOrLink,
+      interviewer: editInterviewDraft.interviewer,
+      notes: editInterviewDraft.notes,
+    };
+    setEditInterviews((prev) => [...prev, newInterview]);
+    setEditInterviewDraft({});
+    setEditingInterviewId(null);
+  };
+
+  const handleUpdateInterview = () => {
+    const title = (editInterviewDraft.title || "").trim();
+    const date = editInterviewDraft.date;
+    if (!editingInterviewId || !title || !date) return;
+    setEditInterviews((prev) =>
+      prev.map((int) =>
+        int.id === editingInterviewId
+          ? {
+              ...int,
+              title,
+              date,
+              durationMinutes: editInterviewDraft.durationMinutes,
+              locationOrLink: editInterviewDraft.locationOrLink,
+              interviewer: editInterviewDraft.interviewer,
+              notes: editInterviewDraft.notes,
+            }
+          : int,
+      ),
+    );
+    setEditInterviewDraft({});
+    setEditingInterviewId(null);
+  };
+
+  const handleDeleteInterview = (interviewId: string) => {
+    setEditInterviews((prev) => prev.filter((int) => int.id !== interviewId));
+    setEditingInterviewId(null);
+    setEditInterviewDraft({});
   };
 
   // Reminder handlers (separate from checklist)
@@ -653,7 +804,7 @@ const PopupApp: React.FC = () => {
 
   const handleAddReminder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!existingJob) {
+    if (!editTargetJob) {
       showToast("Open a tracked or saved job first to add a reminder");
       return;
     }
@@ -663,7 +814,7 @@ const PopupApp: React.FC = () => {
     const next: Reminder[] = [
       {
         id: `rem-${Date.now()}`,
-        jobId: existingJob.id,
+        jobId: editTargetJob.id,
         type: "followup",
         date: dateTime,
         message: trimmed,
@@ -701,6 +852,594 @@ const PopupApp: React.FC = () => {
       status.charAt(0).toUpperCase() + status.slice(1)
     );
   };
+
+  /* ==========================================================================
+     Inline job editor (shared by the capture-page duplicate view and the
+     Recent tab's search results). Exposes every editable job field except
+     documents, which stay dashboard-only.
+     ========================================================================== */
+  function renderJobEditor(job: JobApplication): React.ReactNode {
+    return (
+      <section className="popup-duplicate-card" aria-label="Tracked Job">
+        <div className="popup-duplicate-top">
+          <span className="popup-duplicate-badge">
+            <span className="popup-duplicate-dot" />
+            {activeTab === "recent" ? "Editing" : "Already Tracked"}
+          </span>
+          <span className="popup-duplicate-date">
+            Saved {formatDate(job.appliedDate)}
+          </span>
+        </div>
+
+        <div className="jt-field-row">
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-position">
+              Role Title
+            </label>
+            <input
+              id="jt-edit-position"
+              className="jt-input"
+              value={dupPosition}
+              onChange={(e) => setDupPosition(e.target.value)}
+            />
+          </div>
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-company">
+              Company
+            </label>
+            <input
+              id="jt-edit-company"
+              className="jt-input"
+              value={dupCompany}
+              onChange={(e) => setDupCompany(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="jt-field">
+          <label className="jt-label" htmlFor="jt-edit-url">
+            Posting URL
+          </label>
+          <input
+            id="jt-edit-url"
+            className="jt-input jt-input--mono"
+            type="url"
+            placeholder="https://..."
+            value={dupUrl}
+            onChange={(e) => setDupUrl(e.target.value)}
+          />
+        </div>
+
+        <div className="jt-field">
+          <span className="jt-label">Update Stage</span>
+          <div className="jt-stage-chips">
+            {PIPELINE_STAGES.map((stage) => (
+              <button
+                key={stage}
+                type="button"
+                aria-pressed={job.status === stage}
+                className={`jt-stage-chip ${job.status === stage ? "is-active" : ""}`}
+                onClick={() => handleUpdateStatus(job.id, stage)}
+              >
+                {statusLabel(stage)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="popup-edit-grid">
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-location">
+              Location
+            </label>
+            <input
+              id="jt-edit-location"
+              className="jt-input"
+              placeholder="City, Country / Remote"
+              value={dupLocation}
+              onChange={(e) => setDupLocation(e.target.value)}
+            />
+          </div>
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-source">
+              Source
+            </label>
+            <select
+              id="jt-edit-source"
+              className="jt-select"
+              value={dupSource}
+              onChange={(e) => setDupSource(e.target.value as JobSource)}
+            >
+              {Object.entries(SOURCE_CONFIG).map(([key, config]) => (
+                <option key={key} value={key}>
+                  {config.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-salary">
+              Salary
+            </label>
+            <input
+              id="jt-edit-salary"
+              className="jt-input"
+              placeholder="€140k – €185k"
+              value={dupSalary}
+              onChange={(e) => setDupSalary(e.target.value)}
+            />
+          </div>
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-currency">
+              Currency
+            </label>
+            <select
+              id="jt-edit-currency"
+              className="jt-select"
+              value={job.currency || "USD"}
+              onChange={(e) =>
+                updateJobCurrency(job.id, e.target.value as Currency)
+              }
+            >
+              {SUPPORTED_CURRENCIES.map((cur) => (
+                <option key={cur} value={cur}>
+                  {CURRENCY_LABELS[cur]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="jt-field">
+            <DatePicker
+              id="jt-edit-applied"
+              value={dupAppliedDate || undefined}
+              onChange={(v) => setDupAppliedDate(v ?? "")}
+              label="Applied Date"
+              placeholder="Select date"
+            />
+          </div>
+          <div className="jt-field">
+            <DateTimePicker
+              id="jt-edit-followup"
+              value={dupFollowUpDate || undefined}
+              onChange={(v) => setDupFollowUpDate(v ?? "")}
+              label="Follow-Up Date & Time"
+              placeholder="Select date & time"
+            />
+          </div>
+          <div className="jt-field">
+            <DateTimePicker
+              id="jt-edit-interview-date"
+              value={dupInterviewDate || undefined}
+              onChange={(v) => setDupInterviewDate(v ?? "")}
+              label="Next Interview Date"
+              placeholder="Select date & time"
+            />
+          </div>
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-contact-person">
+              Contact Person
+            </label>
+            <input
+              id="jt-edit-contact-person"
+              className="jt-input"
+              placeholder="Recruiter / Hiring Manager"
+              value={dupContactPerson}
+              onChange={(e) => setDupContactPerson(e.target.value)}
+            />
+          </div>
+          <div className="jt-field">
+            <label className="jt-label" htmlFor="jt-edit-contact-email">
+              Contact Email
+            </label>
+            <input
+              id="jt-edit-contact-email"
+              className="jt-input"
+              type="email"
+              placeholder="recruiter@company.com"
+              value={dupContactEmail}
+              onChange={(e) => setDupContactEmail(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Tags */}
+        <div className="jt-field">
+          <span className="jt-label">Tags</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginBottom: "6px" }}>
+            {dupTags.map((tag) => (
+              <span key={tag} className="jt-tag">
+                {tag}
+                <button
+                  type="button"
+                  aria-label={`Remove tag ${tag}`}
+                  onClick={() => handleRemoveDupTag(tag)}
+                >
+                  <XIcon size={14} strokeWidth={2} />
+                </button>
+              </span>
+            ))}
+          </div>
+          <form onSubmit={handleAddDupTag} style={{ display: "flex", gap: "6px" }}>
+            <input
+              name="newTag"
+              type="text"
+              className="jt-input"
+              placeholder="+ Add tag"
+              value={newDupTag}
+              onChange={(e) => setNewDupTag(e.target.value)}
+              style={{ flex: 1 }}
+            />
+            <button type="submit" className="jt-btn jt-btn--sm">
+              Add
+            </button>
+          </form>
+        </div>
+
+        {/* Interviews */}
+        <div className="jt-field">
+          <span className="jt-label">
+            Interviews
+            {editInterviews.length > 0 && (
+              <span className="jt-label-hint"> {editInterviews.length} scheduled</span>
+            )}
+          </span>
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            {editInterviews.map((interview) => (
+              <div key={interview.id} className="popup-interview-row">
+                {editingInterviewId === interview.id ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <div className="jt-field-row">
+                      <div className="jt-field">
+                        <label
+                          className="jt-label"
+                          htmlFor={`jt-int-title-${interview.id}`}
+                        >
+                          Title
+                        </label>
+                        <input
+                          id={`jt-int-title-${interview.id}`}
+                          className="jt-input"
+                          value={editInterviewDraft.title || interview.title}
+                          onChange={(e) =>
+                            setEditInterviewDraft((prev) => ({
+                              ...prev,
+                              title: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="jt-field">
+                        <DateTimePicker
+                          id={`jt-int-date-${interview.id}`}
+                          value={editInterviewDraft.date || interview.date}
+                          onChange={(v) =>
+                            setEditInterviewDraft((prev) => ({ ...prev, date: v }))
+                          }
+                          label="Date & Time"
+                          placeholder="Select date & time"
+                        />
+                      </div>
+                    </div>
+                    <div className="jt-field-row">
+                      <div className="jt-field">
+                        <label
+                          className="jt-label"
+                          htmlFor={`jt-int-interviewer-${interview.id}`}
+                        >
+                          Interviewer
+                        </label>
+                        <input
+                          id={`jt-int-interviewer-${interview.id}`}
+                          className="jt-input"
+                          value={
+                            editInterviewDraft.interviewer ||
+                            interview.interviewer ||
+                            ""
+                          }
+                          onChange={(e) =>
+                            setEditInterviewDraft((prev) => ({
+                              ...prev,
+                              interviewer: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="jt-field">
+                        <label
+                          className="jt-label"
+                          htmlFor={`jt-int-location-${interview.id}`}
+                        >
+                          Location / Link
+                        </label>
+                        <input
+                          id={`jt-int-location-${interview.id}`}
+                          className="jt-input jt-input--mono"
+                          value={
+                            editInterviewDraft.locationOrLink ||
+                            interview.locationOrLink ||
+                            ""
+                          }
+                          onChange={(e) =>
+                            setEditInterviewDraft((prev) => ({
+                              ...prev,
+                              locationOrLink: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button
+                        type="button"
+                        className="jt-btn jt-btn--primary jt-btn--sm"
+                        onClick={handleUpdateInterview}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="jt-btn jt-btn--ghost jt-btn--sm"
+                        onClick={() => {
+                          setEditingInterviewId(null);
+                          setEditInterviewDraft({});
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="popup-interview-card">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="popup-interview-title jt-truncate">
+                        {interview.title}
+                      </div>
+                      <div className="popup-interview-meta jt-truncate">
+                        {formatDateTime(interview.date)}
+                        {interview.interviewer
+                          ? ` · ${interview.interviewer}`
+                          : ""}
+                        {interview.durationMinutes
+                          ? ` · ${interview.durationMinutes} min`
+                          : ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--ghost jt-btn--sm"
+                      title="Edit interview"
+                      onClick={() => {
+                        setEditingInterviewId(interview.id);
+                        setEditInterviewDraft({
+                          title: interview.title,
+                          date: interview.date,
+                          durationMinutes: interview.durationMinutes,
+                          locationOrLink: interview.locationOrLink,
+                          interviewer: interview.interviewer,
+                          notes: interview.notes,
+                        });
+                      }}
+                    >
+                      <EditIcon size={14} strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--ghost jt-btn--sm"
+                      title="Delete interview"
+                      onClick={() => handleDeleteInterview(interview.id)}
+                    >
+                      <XIcon size={14} strokeWidth={2} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {editingInterviewId === null && (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+                marginTop: "6px",
+              }}
+            >
+              <div className="jt-field-row">
+                <div className="jt-field">
+                  <label className="jt-label" htmlFor="jt-new-int-title">
+                    Title
+                  </label>
+                  <input
+                    id="jt-new-int-title"
+                    className="jt-input"
+                    placeholder="e.g. Technical screen"
+                    value={editInterviewDraft.title || ""}
+                    onChange={(e) =>
+                      setEditInterviewDraft((prev) => ({
+                        ...prev,
+                        title: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="jt-field">
+                  <DateTimePicker
+                    id="jt-new-int-date"
+                    value={editInterviewDraft.date || undefined}
+                    onChange={(v) =>
+                      setEditInterviewDraft((prev) => ({ ...prev, date: v }))
+                    }
+                    label="Date & Time"
+                    placeholder="Select date & time"
+                  />
+                </div>
+              </div>
+              <div className="jt-field-row">
+                <div className="jt-field">
+                  <label
+                    className="jt-label"
+                    htmlFor="jt-new-int-interviewer"
+                  >
+                    Interviewer
+                  </label>
+                  <input
+                    id="jt-new-int-interviewer"
+                    className="jt-input"
+                    placeholder="Recruiter name"
+                    value={editInterviewDraft.interviewer || ""}
+                    onChange={(e) =>
+                      setEditInterviewDraft((prev) => ({
+                        ...prev,
+                        interviewer: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="jt-field">
+                  <label className="jt-label" htmlFor="jt-new-int-location">
+                    Location / Link
+                  </label>
+                  <input
+                    id="jt-new-int-location"
+                    className="jt-input jt-input--mono"
+                    placeholder="meet link or office"
+                    value={editInterviewDraft.locationOrLink || ""}
+                    onChange={(e) =>
+                      setEditInterviewDraft((prev) => ({
+                        ...prev,
+                        locationOrLink: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                className="jt-btn jt-btn--sm"
+                onClick={handleAddInterview}
+                disabled={!editInterviewDraft.title || !editInterviewDraft.date}
+              >
+                + Add Interview
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Snippet */}
+        <div className="jt-field">
+          <label className="jt-label" htmlFor="jt-edit-snippet">
+            Snippet
+          </label>
+          <textarea
+            id="jt-edit-snippet"
+            className="jt-textarea"
+            style={{ minHeight: "48px" }}
+            value={dupSnippet}
+            placeholder="Highlighted requirements from the posting..."
+            onChange={(e) => setDupSnippet(e.target.value)}
+          />
+        </div>
+
+        {/* Notes */}
+        <div className="jt-field">
+          <label className="jt-label" htmlFor="jt-edit-notes">
+            <span>Quick Notes</span>
+            <span className="jt-label-hint">Saved with Save All</span>
+          </label>
+          <textarea
+            id="jt-edit-notes"
+            className="jt-textarea"
+            style={{ minHeight: "54px" }}
+            value={duplicateNotes}
+            placeholder="Interview prep, recruiter name, key stack..."
+            onChange={(e) => setDuplicateNotes(e.target.value)}
+          />
+        </div>
+
+        {/* Checklist */}
+        <div className="jt-field">
+          <span className="jt-label">Checklist</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+            {(job.checklist || []).map((item) => (
+              <label
+                key={item.id}
+                className={`jt-checklist-item ${item.done ? "is-done" : ""}`}
+                style={{ display: "flex", alignItems: "center", gap: "6px" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={item.done}
+                  onChange={() => handleToggleDupChecklistItem(item.id)}
+                />
+                <span
+                  style={{
+                    textDecoration: item.done ? "line-through" : "none",
+                    color: item.done
+                      ? "var(--text-muted)"
+                      : "var(--text-primary)",
+                    flex: 1,
+                  }}
+                >
+                  {item.text}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${item.text}`}
+                  onClick={() => handleRemoveDupChecklistItem(item.id)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "var(--color-danger-fg)",
+                    padding: 0,
+                    fontSize: "12px",
+                  }}
+                >
+                  <XIcon size={14} strokeWidth={2} />
+                </button>
+              </label>
+            ))}
+          </div>
+          <form
+            onSubmit={handleAddDupChecklistItem}
+            style={{ display: "flex", gap: "6px", marginTop: "6px" }}
+          >
+            <input
+              name="newCheck"
+              type="text"
+              className="jt-input"
+              placeholder="+ Add checklist item..."
+              value={newDupCheckText}
+              onChange={(e) => setNewDupCheckText(e.target.value)}
+              style={{ flex: 1 }}
+            />
+            <button type="submit" className="jt-btn jt-btn--sm">
+              Add
+            </button>
+          </form>
+        </div>
+
+        <div className="popup-duplicate-actions">
+          <button
+            type="button"
+            className="jt-btn jt-btn--primary jt-btn--sm"
+            style={{ flex: 1 }}
+            onClick={() => openOptionsDashboard(job.id)}
+          >
+            Open in Dashboard ↗
+          </button>
+          <button
+            type="button"
+            className="jt-btn jt-btn--sm"
+            onClick={handleSaveEditedJob}
+          >
+            Save All
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="popup-shell">
@@ -762,309 +1501,8 @@ const PopupApp: React.FC = () => {
         {/* TAB 1: Capture Page or Duplicate URL Detection Card */}
         {activeTab === "capture" && (
           <>
-            {existingJob ? (
-              <section
-                className="popup-duplicate-card"
-                aria-label="Already Tracked Job"
-              >
-                <div className="popup-duplicate-top">
-                  <span className="popup-duplicate-badge">
-                    <span className="popup-duplicate-dot" />
-                    Already Tracked
-                  </span>
-                  <span className="popup-duplicate-date">
-                    Saved {formatDate(existingJob.appliedDate)}
-                  </span>
-                </div>
+            {editTargetJob ? renderJobEditor(editTargetJob) : (
 
-                <div>
-                  <div className="popup-duplicate-role">
-                    {existingJob.position}
-                  </div>
-                  <div className="popup-duplicate-company">
-                    {existingJob.company}
-                    {dupSalary ? ` · ${dupSalary}` : ""}
-                  </div>
-                </div>
-
-                <div className="jt-field">
-                  <span className="jt-label">Update Stage</span>
-                  <div className="jt-stage-chips">
-                    {PIPELINE_STAGES.map((stage) => (
-                      <button
-                        key={stage}
-                        type="button"
-                        aria-pressed={existingJob.status === stage}
-                        className={`jt-stage-chip ${existingJob.status === stage ? "is-active" : ""}`}
-                        onClick={() =>
-                          handleUpdateStatus(existingJob.id, stage)
-                        }
-                      >
-                        {statusLabel(stage)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Core Fields Grid */}
-                <div
-                  className="popup-edit-grid"
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "8px",
-                  }}
-                >
-                  <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-dup-location">
-                      Location
-                    </label>
-                    <input
-                      id="jt-dup-location"
-                      className="jt-input"
-                      placeholder="City, Country / Remote"
-                      value={dupLocation}
-                      onChange={(e) => setDupLocation(e.target.value)}
-                    />
-                  </div>
-                  <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-dup-source">
-                      Source
-                    </label>
-                    <select
-                      id="jt-dup-source"
-                      className="jt-select"
-                      value={dupSource}
-                      onChange={(e) =>
-                        setDupSource(e.target.value as JobSource)
-                      }
-                    >
-                      {Object.entries(SOURCE_CONFIG).map(([key, config]) => (
-                        <option key={key} value={key}>
-                          {config.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-dup-salary">
-                      Salary
-                    </label>
-                    <input
-                      id="jt-dup-salary"
-                      className="jt-input"
-                      placeholder="€140k – €185k"
-                      value={dupSalary}
-                      onChange={(e) => setDupSalary(e.target.value)}
-                    />
-                  </div>
-                  <div className="jt-field">
-                    <DateTimePicker
-                      id="jt-dup-followup"
-                      value={dupFollowUpDate}
-                      onChange={(v) => setDupFollowUpDate(v ?? "")}
-                      label="Follow-Up Date & Time"
-                      placeholder="Select date & time"
-                    />
-                  </div>
-                  <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-dup-contact-person">
-                      Contact Person
-                    </label>
-                    <input
-                      id="jt-dup-contact-person"
-                      className="jt-input"
-                      placeholder="Recruiter / Hiring Manager"
-                      value={dupContactPerson}
-                      onChange={(e) => setDupContactPerson(e.target.value)}
-                    />
-                  </div>
-                  <div className="jt-field">
-                    <label className="jt-label" htmlFor="jt-dup-contact-email">
-                      Contact Email
-                    </label>
-                    <input
-                      id="jt-dup-contact-email"
-                      type="email"
-                      className="jt-input"
-                      placeholder="recruiter@company.com"
-                      value={dupContactEmail}
-                      onChange={(e) => setDupContactEmail(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {/* Tags */}
-                <div className="jt-field">
-                  <span className="jt-label">Tags</span>
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "4px",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    {dupTags.map((tag) => (
-                      <span
-                        key={tag}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "4px",
-                          padding: "2px 8px",
-                          borderRadius: "var(--radius-pill)",
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent-text)",
-                          fontSize: "var(--text-xs)",
-                        }}
-                      >
-                        {tag}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDupTag(tag)}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            cursor: "pointer",
-                            color: "inherit",
-                            padding: 0,
-                            lineHeight: 1,
-                            fontSize: "10px",
-                          }}
-                        >
-                          <XIcon size={14} strokeWidth={2} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                  <form
-                    onSubmit={handleAddDupTag}
-                    style={{ display: "flex", gap: "6px" }}
-                  >
-                    <input
-                      name="newTag"
-                      type="text"
-                      className="jt-input"
-                      placeholder="+ Add tag"
-                      value={newDupTag}
-                      onChange={(e) => setNewDupTag(e.target.value)}
-                      style={{ flex: 1 }}
-                    />
-                    <button type="submit" className="jt-btn jt-btn--sm">
-                      Add
-                    </button>
-                  </form>
-                </div>
-
-                <div className="jt-field">
-                  <label className="jt-label" htmlFor="jt-dup-notes">
-                    <span>Quick Notes</span>
-                    <span className="jt-label-hint">Auto-saves on blur</span>
-                  </label>
-                  <textarea
-                    id="jt-dup-notes"
-                    className="jt-textarea"
-                    style={{ minHeight: "54px" }}
-                    value={duplicateNotes}
-                    placeholder="Interview prep, recruiter name, key stack..."
-                    onChange={(e) => setDuplicateNotes(e.target.value)}
-                    onBlur={handleSaveDuplicateNotes}
-                  />
-                </div>
-
-                {/* Checklist */}
-                <div className="jt-field">
-                  <span className="jt-label">Checklist</span>
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "4px",
-                      marginBottom: "8px",
-                    }}
-                  >
-                    {(existingJob.checklist || []).map((item) => (
-                      <label
-                        key={item.id}
-                        className={`jt-checklist-item ${item.done ? "is-done" : ""}`}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "6px",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={item.done}
-                          onChange={() => handleToggleDupChecklistItem(item.id)}
-                        />
-                        <span
-                          style={{
-                            textDecoration: item.done ? "line-through" : "none",
-                            color: item.done
-                              ? "var(--text-muted)"
-                              : "var(--text-primary)",
-                            flex: 1,
-                          }}
-                        >
-                          {item.text}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDupChecklistItem(item.id)}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            cursor: "pointer",
-                            color: "var(--color-danger-fg)",
-                            padding: 0,
-                            fontSize: "12px",
-                          }}
-                        >
-                          <XIcon size={14} strokeWidth={2} />
-                        </button>
-                      </label>
-                    ))}
-                  </div>
-                  <form
-                    onSubmit={handleAddDupChecklistItem}
-                    style={{ display: "flex", gap: "6px" }}
-                  >
-                    <input
-                      name="newCheck"
-                      type="text"
-                      className="jt-input"
-                      placeholder="+ Add checklist item..."
-                      value={newDupCheckText}
-                      onChange={(e) => setNewDupCheckText(e.target.value)}
-                      style={{ flex: 1 }}
-                    />
-                    <button type="submit" className="jt-btn jt-btn--sm">
-                      Add
-                    </button>
-                  </form>
-                </div>
-
-                <div className="popup-duplicate-actions">
-                  <button
-                    type="button"
-                    className="jt-btn jt-btn--primary jt-btn--sm"
-                    style={{ flex: 1 }}
-                    onClick={() => openOptionsDashboard(existingJob.id)}
-                  >
-                    Open in Dashboard ↗
-                  </button>
-                  <button
-                    type="button"
-                    className="jt-btn jt-btn--sm"
-                    onClick={handleSaveDuplicateNotes}
-                  >
-                    Save All
-                  </button>
-                </div>
-              </section>
-            ) : (
               <form ref={formRef} className="popup-form">
                 <div className="jt-field">
                   <label className="jt-label" htmlFor="jt-cap-title">
@@ -1321,13 +1759,95 @@ const PopupApp: React.FC = () => {
           </>
         )}
 
-        {/* TAB 2: Recent Saved Applications */}
+        {/* TAB 2: Recent Saved Applications (with job search) */}
         {activeTab === "recent" && (
-          <section
-            className="popup-recent-list"
-            aria-label="Recent Applications"
-          >
-            {jobs.length === 0 ? (
+          <section className="popup-recent-list" aria-label="Recent Applications">
+            <div className="popup-search-field">
+              <input
+                type="search"
+                className="jt-input"
+                placeholder="Search company, role, tag…"
+                aria-label="Search tracked jobs"
+                value={recentQuery}
+                onChange={(e) => {
+                  setRecentQuery(e.target.value);
+                  setEditorJobId(null);
+                }}
+              />
+            </div>
+
+            {searchEditJob ? (
+              <>
+                <div className="popup-editor-head">
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--ghost jt-btn--sm"
+                    onClick={() => setEditorJobId(null)}
+                  >
+                    ← Back to results
+                  </button>
+                  <button
+                    type="button"
+                    className="jt-btn jt-btn--sm"
+                    onClick={() => openOptionsDashboard(searchEditJob.id)}
+                  >
+                    Dashboard ↗
+                  </button>
+                </div>
+                {renderJobEditor(searchEditJob)}
+              </>
+            ) : recentQuery.trim() ? (
+              searchResults.length === 0 ? (
+                <div className="jt-empty-state" style={{ padding: "24px 12px" }}>
+                  <div className="jt-empty-title">No matches</div>
+                  <div className="jt-empty-desc">
+                    Nothing tracked matches “{recentQuery.trim()}”. Try another
+                    company, role, or tag.
+                  </div>
+                </div>
+              ) : (
+                <div className="popup-recent-stack">
+                  {searchResults.map((job) => (
+                    <div key={job.id} className="popup-recent-card popup-recent-card--row">
+                      <button
+                        type="button"
+                        className="popup-recent-select"
+                        onClick={() => setEditorJobId(job.id)}
+                      >
+                        <div className="popup-recent-left">
+                          <span className="jt-avatar">
+                            {job.company.charAt(0)}
+                          </span>
+                          <div className="popup-recent-info">
+                            <div className="popup-recent-title jt-truncate">
+                              {job.position}
+                            </div>
+                            <div className="popup-recent-meta jt-truncate">
+                              {job.company} ·{" "}
+                              <span className="jt-mono">
+                                {formatDate(job.appliedDate)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <span className="jt-pill" data-status={job.status}>
+                          <span className="jt-pill-dot" />
+                          {statusLabel(job.status)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="jt-btn jt-btn--ghost jt-btn--sm"
+                        title="Open in dashboard"
+                        onClick={() => openOptionsDashboard(job.id)}
+                      >
+                        ↗
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : jobs.length === 0 ? (
               <div className="jt-empty-state" style={{ padding: "24px 12px" }}>
                 <div className="jt-empty-title">No roles saved yet</div>
                 <div className="jt-empty-desc">
@@ -1336,33 +1856,46 @@ const PopupApp: React.FC = () => {
                 </div>
               </div>
             ) : (
-              jobs.slice(0, 6).map((job) => (
-                <button
-                  key={job.id}
-                  type="button"
-                  className="popup-recent-card"
-                  onClick={() => openOptionsDashboard(job.id)}
-                >
-                  <div className="popup-recent-left">
-                    <span className="jt-avatar">{job.company.charAt(0)}</span>
-                    <div className="popup-recent-info">
-                      <div className="popup-recent-title jt-truncate">
-                        {job.position}
-                      </div>
-                      <div className="popup-recent-meta jt-truncate">
-                        {job.company} ·{" "}
-                        <span className="jt-mono">
-                          {formatDate(job.appliedDate)}
+              <div className="popup-recent-stack">
+                {jobs.slice(0, 6).map((job) => (
+                  <div key={job.id} className="popup-recent-card popup-recent-card--row">
+                    <button
+                      type="button"
+                      className="popup-recent-select"
+                      onClick={() => setEditorJobId(job.id)}
+                    >
+                      <div className="popup-recent-left">
+                        <span className="jt-avatar">
+                          {job.company.charAt(0)}
                         </span>
+                        <div className="popup-recent-info">
+                          <div className="popup-recent-title jt-truncate">
+                            {job.position}
+                          </div>
+                          <div className="popup-recent-meta jt-truncate">
+                            {job.company} ·{" "}
+                            <span className="jt-mono">
+                              {formatDate(job.appliedDate)}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                      <span className="jt-pill" data-status={job.status}>
+                        <span className="jt-pill-dot" />
+                        {statusLabel(job.status)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="jt-btn jt-btn--ghost jt-btn--sm"
+                      title="Open in dashboard"
+                      onClick={() => openOptionsDashboard(job.id)}
+                    >
+                      ↗
+                    </button>
                   </div>
-                  <span className="jt-pill" data-status={job.status}>
-                    <span className="jt-pill-dot" />
-                    {statusLabel(job.status)}
-                  </span>
-                </button>
-              ))
+                ))}
+              </div>
             )}
           </section>
         )}
@@ -1377,7 +1910,7 @@ const PopupApp: React.FC = () => {
           </div>
 
           {/* Job context for reminders */}
-          {existingJob && (
+          {editTargetJob && (
             <div style={{ padding: "4px 8px", marginBottom: "6px" }}>
               <span
                 className="jt-mono"
@@ -1386,14 +1919,14 @@ const PopupApp: React.FC = () => {
                   color: "var(--text-muted)",
                 }}
               >
-                Reminders for {existingJob.company} — {existingJob.position}
+                Reminders for {editTargetJob.company} — {editTargetJob.position}
               </span>
             </div>
           )}
 
-          {existingJob
+          {editTargetJob
             ? reminders
-                .filter((r) => r.jobId === existingJob.id)
+                .filter((r) => r.jobId === editTargetJob.id)
                 .slice(0, 5)
                 .map((item) => (
                   <div
