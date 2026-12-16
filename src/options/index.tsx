@@ -28,6 +28,15 @@ import {
   type Reminder,
 } from "@shared/types";
 import { DEFAULT_SETTINGS, settingsStorage, reminderStorage } from "@shared/storage";
+import {
+  cancelReminderAlarm,
+  hasUpcomingInterview,
+  queueReminderWrite,
+  scheduleJobAlarms,
+  scheduleReminderAlarm,
+  syncInterviewReminders,
+  syncInterviewRemindersBatch,
+} from "@shared/reminders";
 import { DatePicker, DateTimePicker } from "@shared/components";
 import {
   Currency,
@@ -403,94 +412,13 @@ const OptionsApp: React.FC = () => {
     setReminders(nextReminders);
     // reminderStorage.save reads + writes the full list per call, so persist
     // each reminder sequentially to keep the canonical storage in sync.
-    for (const reminder of nextReminders) {
-      await reminderStorage.save(reminder);
-    }
+    // Serialized against interview-reminder syncs in this page.
+    await queueReminderWrite(async () => {
+      for (const reminder of nextReminders) {
+        await reminderStorage.save(reminder);
+      }
+    });
   }, []);
-
-  /* ========================================================================
-     Alarm Scheduling Helpers (foreground — calls chrome.alarms directly so
-     notifications fire reliably without relying solely on the background
-     storage.onChanged listener).
-     ======================================================================== */
-  const scheduleReminderAlarmFromForeground = useCallback(
-    async (reminder: Reminder): Promise<void> => {
-      if (reminder.dismissed) {
-        try {
-          await chrome.alarms.clear(`reminder-${reminder.id}`);
-        } catch (err) {
-          console.error("[JobTracker] Failed to clear reminder alarm:", err);
-        }
-        return;
-      }
-      const due = new Date(reminder.date).getTime();
-      const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-      try {
-        await chrome.alarms.create(`reminder-${reminder.id}`, {
-          delayInMinutes: mins <= 0 ? 0 : mins,
-        });
-      } catch (err) {
-        console.error(
-          "[JobTracker] Failed to schedule reminder alarm:",
-          err,
-        );
-      }
-    },
-    []
-  );
-
-  const cancelReminderAlarmFromForeground = useCallback(
-    async (reminderId: string): Promise<void> => {
-      try {
-        await chrome.alarms.clear(`reminder-${reminderId}`);
-      } catch (err) {
-        console.error("[JobTracker] Failed to clear reminder alarm:", err);
-      }
-    },
-    []
-  );
-
-  const scheduleJobAlarmFromForeground = useCallback(
-    async (job: JobApplication): Promise<void> => {
-      // Follow-up alarm
-      if (job.followUpDate) {
-        const due = new Date(job.followUpDate).getTime();
-        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-        try {
-          await chrome.alarms.create(`followup-${job.id}`, {
-            delayInMinutes: mins <= 0 ? 0 : mins,
-          });
-        } catch (err) {
-          console.error("[JobTracker] Failed to schedule followup alarm:", err);
-        }
-      } else {
-        try {
-          await chrome.alarms.clear(`followup-${job.id}`);
-        } catch (err) {
-          console.error("[JobTracker] Failed to clear followup alarm:", err);
-        }
-      }
-      // Interview alarm
-      if (job.interviewDate) {
-        const due = new Date(job.interviewDate).getTime();
-        const mins = Number.isNaN(due) ? -1 : (due - Date.now()) / 1000 / 60;
-        try {
-          await chrome.alarms.create(`interview-${job.id}`, {
-            delayInMinutes: mins <= 0 ? 0 : mins,
-          });
-        } catch (err) {
-          console.error("[JobTracker] Failed to schedule interview alarm:", err);
-        }
-      } else {
-        try {
-          await chrome.alarms.clear(`interview-${job.id}`);
-        } catch (err) {
-          console.error("[JobTracker] Failed to clear interview alarm:", err);
-        }
-      }
-    },
-    []
-  );
 
   // Selected job object for the detail overlay
   const selectedJob = useMemo(
@@ -818,7 +746,7 @@ const OptionsApp: React.FC = () => {
     };
     const updated = [...reminders, next];
     await persistReminders(updated);
-    scheduleReminderAlarmFromForeground(next);
+    scheduleReminderAlarm(next);
     setReminderDraft({});
     setIsAddReminderOpen(false);
     setExpandedGroups(new Set());
@@ -856,7 +784,7 @@ const OptionsApp: React.FC = () => {
     await persistReminders(updated);
     const updatedReminder = reminders.find((r) => r.id === editingReminderId);
     if (updatedReminder) {
-      scheduleReminderAlarmFromForeground(updatedReminder);
+      scheduleReminderAlarm(updatedReminder);
     }
     setEditingReminderId(null);
     setReminderDraft({});
@@ -891,7 +819,7 @@ const OptionsApp: React.FC = () => {
   const handleDeleteReminder = async (reminderId: string) => {
     const target = reminders.find((r) => r.id === reminderId);
     await reminderStorage.delete(reminderId);
-    cancelReminderAlarmFromForeground(reminderId);
+    cancelReminderAlarm(reminderId);
     setReminders(reminders.filter((r) => r.id !== reminderId));
     if (editingReminderId === reminderId) {
       setEditingReminderId(null);
@@ -909,10 +837,10 @@ const OptionsApp: React.FC = () => {
     await persistReminders(next);
     // Cancel alarm when dismissed, schedule when reopened
     if (reminder.dismissed) {
-      scheduleReminderAlarmFromForeground({ ...reminder, dismissed: false });
+      scheduleReminderAlarm({ ...reminder, dismissed: false });
       showToast("Reminder reopened");
     } else {
-      cancelReminderAlarmFromForeground(reminderId);
+      cancelReminderAlarm(reminderId);
       showToast("Reminder resolved");
     }
   };
@@ -927,8 +855,41 @@ const OptionsApp: React.FC = () => {
 
   const handleSaveSettings = async () => {
     await settingsStorage.set(settingsPending);
+    const savedSettings = await settingsStorage.get();
+    const leadChanged =
+      (settingsPending.interviewReminderLeadMinutes ?? null) !== null;
     setSettingsPending({});
     showToast("Settings saved");
+
+    // Re-time every job's interview reminders with the new lead time.
+    // Jobs whose interviews have all already started are skipped so the
+    // save never re-processes historical records.
+    if (leadChanged) {
+      const now = new Date();
+      const targets = jobs.filter((job) =>
+        hasUpcomingInterview(job.interviews, now),
+      );
+      if (targets.length) {
+        try {
+          const changed = await syncInterviewRemindersBatch({
+            jobs: targets.map((job) => ({
+              jobId: job.id,
+              interviews: job.interviews || [],
+            })),
+            leadMinutes: savedSettings.interviewReminderLeadMinutes ?? 0,
+            now,
+          });
+          if (changed) {
+            setReminders(await reminderStorage.getAll());
+          }
+        } catch (err) {
+          console.error(
+            "[JobTracker] Failed to re-sync interview reminders:",
+            err,
+          );
+        }
+      }
+    }
   };
 
   const handleResetSettings = async () => {
@@ -991,24 +952,21 @@ const OptionsApp: React.FC = () => {
     // Schedule follow-up / interview alarms for the saved job
     const savedJob = updated.find((j) => j.id === selectedJob!.id);
     if (savedJob) {
-      scheduleJobAlarmFromForeground(savedJob);
+      scheduleJobAlarms(savedJob);
     }
 
-    // Auto-create reminders for newly added interviews
-    const oldInterviews = selectedJob.interviews || [];
-    const newInterviews = editInterviews.filter(
-      (i) => !oldInterviews.some((o) => o.id === i.id)
-    );
-    for (const interview of newInterviews) {
-      const reminder = await reminderStorage.createReminder({
+    // Sync interview reminders (start-of-interview + advance reminder,
+    // re-timed on edits and removed when an interview is deleted)
+    try {
+      await syncInterviewReminders({
         jobId: selectedJob.id,
-        type: "interview",
-        date: interview.date,
-        message: `Interview: ${interview.title}`,
-        dismissed: false,
+        interviews: editInterviews,
+        leadMinutes: settings.interviewReminderLeadMinutes ?? 30,
       });
-      scheduleReminderAlarmFromForeground(reminder);
+    } catch (err) {
+      console.error("[JobTracker] Failed to sync interview reminders:", err);
     }
+    setReminders(await reminderStorage.getAll());
   };
 
   const handleCancelEditMode = () => {
@@ -1551,6 +1509,33 @@ const OptionsApp: React.FC = () => {
                 Off
               </button>
             </div>
+          </div>
+          <div className="jt-field-row">
+            <section className="jt-field-row-label">
+                <span>Interview advance reminder</span>
+                <span className="jt-label-hint">
+                  Minutes before an interview to also send an early alert
+                  (0 turns the early alert off — the interview still notifies
+                  when it starts)
+                </span>
+            </section>
+            <input
+              type="number"
+              min={0}
+              max={10080}
+              step={5}
+              className="jt-input"
+              style={{ maxWidth: "96px" }}
+              aria-label="Interview advance reminder in minutes"
+              value={String(settings.interviewReminderLeadMinutes ?? 0)}
+              onChange={(e) => {
+                const parsed = Number.parseInt(e.target.value, 10);
+                const safe = Number.isNaN(parsed)
+                  ? 0
+                  : Math.min(10080, Math.max(0, parsed));
+                handleSettingsChange("interviewReminderLeadMinutes", safe);
+              }}
+            />
           </div>
         </section>
 
@@ -2653,6 +2638,19 @@ const OptionsApp: React.FC = () => {
                                               >
                                                 <TrashIcon size={14} strokeWidth={2} />
                                               </button>
+                                              {job?.id && (
+                                                <button
+                                                  type="button"
+                                                  className="jt-btn jt-btn--ghost jt-btn--sm"
+                                                  onClick={() =>
+                                                    setSelectedJobIdWithUrl(
+                                                      job.id
+                                                    )
+                                                  }
+                                                >
+                                                  Open Job
+                                                </button>
+                                              )}
                                             </>
                                           ) : (
                                             <>
@@ -2676,7 +2674,7 @@ const OptionsApp: React.FC = () => {
                                                     : j
                                                   );
                                                   void persistJobs(updatedJobs);
-                                                  scheduleJobAlarmFromForeground(
+                                                  scheduleJobAlarms(
                                                     updatedJobs.find(
                                                       (j) => j.id === jobApp!.id
                                                     )!
